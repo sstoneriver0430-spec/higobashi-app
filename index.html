@@ -3354,7 +3354,7 @@ function Placeholder({ page, go }) {
 // ───────── 発注表（ペルゴ：ファクトリー課・物流課） ─────────
 // 流れ：朝一に在庫を入れる → 届く日の朝の在庫見込みを計算 → 発注数 → ASPITに入力 → 「発注した」で記録（紙の発注表は使わない）
 const OR_MASTER_KEY = "higo_order_master_v1";
-const APP_VER = "11/28 9:50版";
+const APP_VER = "11/30 14:30版";
 const OR_LOG_KEY = "higo_order_log_v1";
 // 並び順はASPITと同じ（商品コード順）。在庫は数えやすい単位（cu）で入れ、per 個で1ロット（エキス1箱＝10袋、タレ1本＝5袋、麺1箱＝80玉。前の「ぺルゴ発注」シートと同じ）。rate＝売上10万円（税抜）あたりの使用量（2026/10/1〜11/12 の納品書と売上から）。point/pq＝「在庫が point 以下なら pq 頼む」品目
 const OR_HIST = {"2026-11-18": {"qty": {"grill": 8, "ekisu": 6, "tare": 1, "seabura": 5, "men": 9, "gyoza": 7, "kome": 6, "akanegi": 1, "takana": 4}, "by": "納品書", "t": 0}, "2026-10-26": {"qty": {"gyoza": 5, "kome": 5, "takana": 2, "grill": 4, "ekisu": 6, "seabura": 5, "men": 8}, "by": "納品書", "t": 0}, "2026-10-28": {"qty": {"gyoza": 8, "kome": 5, "akanegi": 1, "takana": 4, "grill": 9, "ekisu": 5, "tare": 2, "seabura": 2, "men": 9}, "by": "納品書", "t": 0}, "2026-10-30": {"qty": {"grill": 6, "ekisu": 4, "seabura": 4, "men": 6, "gyoza": 5, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-10-31": {"qty": {"grill": 5, "ekisu": 2, "tare": 1, "seabura": 2, "men": 3, "gyoza": 4, "akanegi": 1, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-01": {"qty": {"grill": 3, "ekisu": 4, "tare": 1, "men": 5, "gyoza": 2, "kome": 6, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-02": {"qty": {"grill": 6, "ekisu": 5, "tare": 1, "seabura": 6, "men": 7, "gyoza": 6, "kome": 5, "takana": 3}, "by": "納品書", "t": 0}, "2026-11-03": {"qty": {"grill": 1, "ekisu": 2, "men": 2}, "by": "納品書", "t": 0}, "2026-11-04": {"qty": {"gyoza": 5, "kome": 4, "takana": 4, "grill": 6, "ekisu": 5, "tare": 2, "seabura": 3, "men": 10}, "by": "納品書", "t": 0}, "2026-11-06": {"qty": {"grill": 4, "ekisu": 3, "tare": 1, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-07": {"qty": {"gyoza": 4, "takana": 2, "grill": 5, "ekisu": 3, "tare": 1, "seabura": 2, "men": 4}, "by": "納品書", "t": 0}, "2026-11-08": {"qty": {"grill": 5, "ekisu": 4, "seabura": 3, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-09": {"qty": {"grill": 5, "ekisu": 6, "tare": 1, "seabura": 5, "men": 7, "gyoza": 4, "kome": 5, "akanegi": 1, "takana": 5}, "by": "納品書", "t": 0}, "2026-11-11": {"qty": {"gyoza": 4, "kome": 3, "takana": 4, "grill": 5, "ekisu": 5, "tare": 1, "seabura": 4, "men": 10}, "by": "納品書", "t": 0}, "2026-11-13": {"qty": {"grill": 5, "ekisu": 4, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-14": {"qty": {"grill": 5, "ekisu": 3, "tare": 1, "seabura": 3, "men": 5, "gyoza": 4, "kome": 6, "goma": 1, "akanegi": 1, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-15": {"qty": {"grill": 3, "ekisu": 4, "tare": 1, "men": 5, "gyoza": 1, "kome": 2, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-16": {"qty": {"grill": 5, "ekisu": 6, "tare": 2, "seabura": 6, "men": 9, "gyoza": 6, "kome": 7, "takana": 3}, "by": "納品書", "t": 0}};
@@ -3365,7 +3365,7 @@ const orMasterSeed = () => ({
     { id: "grill",  grp: "ファクトリー", name: "グリル",     unit: "P",  rate: 1.104 },
     { id: "ekisu",  grp: "ファクトリー", name: "エキス",     unit: "箱", rate: 0.928, cu: "袋", per: 10 },
     { id: "tare",   grp: "ファクトリー", name: "ラーたれ",   unit: "本", rate: 0.241, rateAt: 20261119, cu: "袋", per: 5 },
-    { id: "seabura",grp: "ファクトリー", name: "背脂",       unit: "kg", rate: 0.597, cu: "袋", per: 0.5, step: 2 }, // 11/24 在庫は袋（1袋＝2kg）、発注はkgのまま2kg刻み
+    { id: "seabura",grp: "ファクトリー", name: "背脂",       unit: "kg", rate: 0.597, cu: "袋", per: 0.5, step: 2, ou: "袋", oq: 2 }, // 11/24 在庫は袋（1袋＝2kg）。11/30 発注数も袋で表示（中はkgのまま2kg刻み。ou=表示の単位、oq=1袋のkg）
     { id: "men",    grp: "ファクトリー", name: "28番麺",     unit: "箱", rate: 1.35, cu: "玉", per: 80, parts: [["箱", 80], ["袋", 10]] }, // 在庫は「◯箱◯袋」で入れる（1箱＝8袋、1袋＝10玉。11/20 しょーご）
     { id: "gyoza",  grp: "物流",         name: "餃子の皮",   unit: "P",  rate: 0.942 },
     { id: "kome",   grp: "物流",         name: "米",         unit: "袋", rate: 0.905, rateAt: 20261119 },
@@ -3388,6 +3388,9 @@ const orYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDat
 const orAdd = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const orMD = (d) => `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`;
 const orR = (n) => Math.round(n * 10) / 10;
+// 発注数の表示（背脂は中はkg、画面は袋。11/30 しょーご）
+const orQ = (it, x) => it && it.oq ? orR(x / it.oq) : x;
+const orQU = (it) => (it && it.ou) || (it && it.unit) || "";
 
 // 金種の「当日売上」（税込）を月ごとに読む
 const _orKin = {}, _orKinSub = {};
@@ -3457,7 +3460,7 @@ function orCalc(master, log, slot, basis, stock, timing) {
     let pending = 0, pendNote = [];
     mid.forEach(({ d, s }) => {
       const rec = log[orYmd(d)];
-      if (rec && rec.qty && rec.qty[it.id] != null) { pending += Number(rec.qty[it.id]) || 0; pendNote.push(`${d.getMonth() + 1}/${d.getDate()}着 ${rec.qty[it.id]}`); }
+      if (rec && rec.qty && rec.qty[it.id] != null) { pending += Number(rec.qty[it.id]) || 0; pendNote.push(`${d.getMonth() + 1}/${d.getDate()}着 ${orQ(it, Number(rec.qty[it.id]))}`); }
       else { const est = [...Array(s.days)].reduce((a, _, i) => a + use(orAdd(d, i), s.days === 1), 0); pending += Math.round(est); pendNote.push(`${d.getMonth() + 1}/${d.getDate()}着 目安${Math.round(est)}`); }
     });
     const proj = has ? Number(st) + pending - usedBefore : null;
@@ -3475,7 +3478,7 @@ function orCalc(master, log, slot, basis, stock, timing) {
 
 function OrderApp({ go }) {
   const [masterRaw, saveMaster] = useStored(OR_MASTER_KEY, orMasterSeed);
-  const master = (() => { const sd = orMasterSeed().items; return { ...masterRaw, items: masterRaw.items.filter(it => it.id !== "kimuchi").map(it => { const s = sd.find(x => x.id === it.id) || {}; const m = { cu: s.cu, per: s.per, parts: s.parts, step: s.step, ...it }; if (s.rateAt && (it.rateAt || 0) < s.rateAt) { m.rate = s.rate; m.rateAt = s.rateAt; } if (s.pointAt && (it.pointAt || 0) < s.pointAt) { m.point = s.point; m.pointAt = s.pointAt; } return m; }) }; })();
+  const master = (() => { const sd = orMasterSeed().items; return { ...masterRaw, items: masterRaw.items.filter(it => it.id !== "kimuchi").map(it => { const s = sd.find(x => x.id === it.id) || {}; const m = { cu: s.cu, per: s.per, parts: s.parts, step: s.step, ou: s.ou, oq: s.oq, ...it }; if (s.rateAt && (it.rateAt || 0) < s.rateAt) { m.rate = s.rate; m.rateAt = s.rateAt; } if (s.pointAt && (it.pointAt || 0) < s.pointAt) { m.point = s.point; m.pointAt = s.pointAt; } return m; }) }; })();
   const [log, saveLog] = useStored(OR_LOG_KEY, orLogSeed);
   const [me] = useMe();
   const today = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; })();
@@ -3574,13 +3577,13 @@ function OrderApp({ go }) {
         onChange: e => onStock(it.id, e.target.value), onKeyDown: e => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(timers.current[it.id]); focusNext(it.id); } }, onFocus: e => e.target.select(), style: { ...numIn, width: COLW.st, textAlign: "center" } }),
         h("span", { style: { fontSize: 10.5, color: it.cu ? C.ink : C.subLight, fontWeight: it.cu ? 700 : 500 } }, it.cu || it.unit)),
       h("div", { style: { width: COLW.mid, display: "flex", flexDirection: "column", alignItems: "center", gap: 1 } },
-        h("span", { style: { fontSize: 17, fontWeight: 600, color: c.pending ? C.ink : C.subLight, fontVariantNumeric: "tabular-nums", lineHeight: "44px" } }, mids.length ? (c.pending ? Math.round(c.pending) : "／") : "—"),
-        h("span", { style: { fontSize: 10.5, color: C.subLight } }, it.unit)),
+        h("span", { style: { fontSize: 17, fontWeight: 600, color: c.pending ? C.ink : C.subLight, fontVariantNumeric: "tabular-nums", lineHeight: "44px" } }, mids.length ? (c.pending ? (it.oq ? orQ(it, c.pending) : Math.round(c.pending)) : "／") : "—"),
+        h("span", { style: { fontSize: 10.5, color: C.subLight } }, orQU(it))),
       h("div", { style: { width: COLW.q, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 } },
         q == null ? h("span", { style: { fontSize: 12.5, color: C.subLight } }, "在庫を入力")
         : h(React.Fragment, null,
           h("button", { type: "button", "aria-label": "1つ減らす", style: stepBtn, onClick: () => setOver(o => ({ ...o, [it.id]: Math.max(0, q - (it.step || 1)) })) }, "−"),
-          h("span", { style: { minWidth: 26, textAlign: "center", fontVariantNumeric: "tabular-nums", color: q === 0 ? C.subLight : C.ink, display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.1 } }, h("span", { style: { fontSize: 24, fontWeight: 700 } }, q === 0 ? "／" : q), h("span", { style: { fontSize: 10.5, color: C.subLight, fontWeight: 500 } }, it.unit)),
+          h("span", { style: { minWidth: 26, textAlign: "center", fontVariantNumeric: "tabular-nums", color: q === 0 ? C.subLight : C.ink, display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.1 } }, h("span", { style: { fontSize: 24, fontWeight: 700 } }, q === 0 ? "／" : orQ(it, q)), h("span", { style: { fontSize: 10.5, color: C.subLight, fontWeight: 500 } }, orQU(it))),
           h("button", { type: "button", "aria-label": "1つ増やす", style: stepBtn, onClick: () => setOver(o => ({ ...o, [it.id]: q + (it.step || 1) })) }, "+"))));
   };
   const groups = ["ファクトリー", "物流"];
@@ -3660,7 +3663,7 @@ function OrderGrid({ master, log, hi, draft }) {
           days.map(d => { const k = orYmd(d), on = k === hi, r = log[k], del = delSet.has(k);
             if (!del) return h("td", { key: k, style: { ...cell, background: OFF } });
             const v = on && !r ? draft[it.id] : r && r.qty ? r.qty[it.id] : null;
-            return h("td", { key: k, style: { ...cell, background: on ? C.lineSoft : "transparent", fontWeight: on ? 700 : 500, color: v ? (on && !r ? C.sub : C.ink) : C.subLight } }, v ? v : "／"); })))))),
+            return h("td", { key: k, style: { ...cell, background: on ? C.lineSoft : "transparent", fontWeight: on ? 700 : 500, color: v ? (on && !r ? C.sub : C.ink) : C.subLight } }, v ? orQ(it, Number(v)) : "／"); })))))),
     h("div", { style: { fontSize: 11.5, color: C.subLight, padding: "8px 12px", borderTop: `1px solid ${C.lineSoft}` } }, "横にスクロールで前の日。灰色の列は納品のない日、右端が今回の発注（記録前はうすい字）"));
 }
 
