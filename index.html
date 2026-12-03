@@ -1562,6 +1562,16 @@ function CleanApp() {
   const [dcItems, saveDcItems] = useStored(DC_ITEMS_KEY, seedDaily);
   const [dcDone, saveDcDone] = useStored(DC_DONE_KEY, () => ({}));
   const [dcOpen, setDcOpen] = useState(null);
+  // 赤ペンの本数チェック（15時・18時・ラスト）を日次チェックに一度だけ足す（12/3）
+  useEffect(() => {
+    if (!Array.isArray(dcItems)) return;
+    if (db && getStore(DC_ITEMS_KEY).raw == null) return;
+    let flag = false; try { flag = localStorage.getItem(DC_PEN_FLAG) === "1"; } catch (e) {}
+    const has = dcItems.some(i => i.cnt);
+    if (has || flag) { if (!flag) try { localStorage.setItem(DC_PEN_FLAG, "1"); } catch (e) {} return; }
+    saveDcItems([...dcItems, ...DC_PEN_ITEMS]);
+    try { localStorage.setItem(DC_PEN_FLAG, "1"); } catch (e) {}
+  }, [dcItems]);
   const [free, saveFree] = useStored(CL_FREE_KEY, () => ({}));
   const [freeForm, setFreeForm] = useState(false);
   const [freeOpen, setFreeOpen] = useState(null);
@@ -1705,8 +1715,8 @@ function CleanApp() {
     h(Sheet, { open: rankOpen, onClose: () => setRankOpen(false), title: "掃除ランキング" }, rankOpen && h(Ranking, { done, free })),
     h(Sheet, { open: histOpen, onClose: () => setHistOpen(false), title: "場所ごとの前回" }, histOpen && h(ClHistoryList, { master, hist, today })),
     h(Sheet, { open: !!dcOpen, onClose: () => setDcOpen(null), title: dcOpen && (dcDone[ymd] || {})[dcOpen] ? "完了済み" : "チェックする" },
-      dcOpen && dcItems.find(i => i.id === dcOpen) && h(DcCheckBody, { key: ymd + dcOpen, item: dcItems.find(i => i.id === dcOpen), ymd, rec: (dcDone[ymd] || {})[dcOpen], staff,
-        onCheck: (nm) => { saveDcDone({ ...dcDone, [ymd]: { ...(dcDone[ymd] || {}), [dcOpen]: { by: nm, t: Date.now() } } }); setDcOpen(null); setMsg(`${nm}さん 完了`); },
+      dcOpen && dcItems.find(i => i.id === dcOpen) && h(DcCheckBody, { key: ymd + dcOpen, item: dcItems.find(i => i.id === dcOpen), ymd, rec: (dcDone[ymd] || {})[dcOpen], staff, items: dcItems, dd: dcDone[ymd] || {},
+        onCheck: (nm, n) => { saveDcDone({ ...dcDone, [ymd]: { ...(dcDone[ymd] || {}), [dcOpen]: n != null ? { by: nm, t: Date.now(), n } : { by: nm, t: Date.now() } } }); setDcOpen(null); setMsg(n != null ? `${nm}さん 完了（${n}本）` : `${nm}さん 完了`); },
         onUndo: () => { const d = { ...(dcDone[ymd] || {}) }; delete d[dcOpen]; saveDcDone({ ...dcDone, [ymd]: d }); setDcOpen(null); setMsg("未完了に戻しました"); } })),
     h(Toast, { text: msg }));
 }
@@ -1951,6 +1961,13 @@ const DC_POS = [
   { k: "焼き場", tint: "#B3412F", soft: "#F7E7E3" },
   { k: "麺場",   tint: "#44548A", soft: "#E7EAF4" }
 ];
+// 本数を数える項目（cnt＝単位）。記録には本数も残す
+const DC_PEN_FLAG = "higo_dc_pen_added_v1";
+const DC_PEN_ITEMS = [
+  { id: "pen15", time: "15時", pos: "ホール", text: "赤ペンの本数を数える", cnt: "本" },
+  { id: "pen18", time: "18時", pos: "ホール", text: "赤ペンの本数を数える", cnt: "本" },
+  { id: "penL", time: "23時半", pos: "ホール", text: "赤ペンの本数を数える", cnt: "本" }
+];
 const dcPos = (k) => DC_POS.find(p => p.k === k) || DC_POS[0];
 const dcMin = (t) => { const m = /^(\d{1,2})時(半)?$/.exec(t || "") || /^(\d{1,2}):(\d{2})$/.exec(t || ""); if (!m) return 9999; return Number(m[1]) * 60 + (m[2] === "半" ? 30 : m[2] ? Number(m[2]) : 0); };
 function seedDaily() {
@@ -1967,18 +1984,28 @@ const dcTimes = (items) => [...new Set(items.map(i => i.time))].sort((a, b) => d
 const dcShow = (t) => t.split("/").join(" ／ ");
 function dcCount(items, done, ymd) { const d = done[ymd] || {}; return { n: items.filter(i => d[i.id]).length, total: items.length }; }
 
-function DcCheckBody({ item, ymd, rec, staff, onCheck, onUndo }) {
+function DcCheckBody({ item, ymd, rec, staff, onCheck, onUndo, items, dd }) {
   const p = dcPos(item.pos);
+  const [cnt, setCnt] = useState("");
+  const same = item.cnt ? (items || []).filter(i => i.cnt && i.text === item.text && i.id !== item.id && (dd || {})[i.id] && (dd || {})[i.id].n != null).sort((x, y) => dcMin(x.time) - dcMin(y.time)) : [];
   const last = (() => { try { return localStorage.getItem(CL_LAST_KEY) || ""; } catch (e) { return ""; } })();
   const names = last && staff.includes(last) ? [last, ...staff.filter(n => n !== last)] : staff;
   return h("div", null,
     h("div", { style: { display: "flex", gap: 6, alignItems: "center", marginBottom: 6 } }, h(Pill, { text: `${item.time}・${item.pos}`, color: p.tint, bg: p.soft }), h("span", { style: { fontSize: 12, color: C.sub, fontWeight: 700 } }, fmtYMD(ymd))),
     h("div", { style: { fontSize: 19, fontWeight: 900, lineHeight: 1.5, marginBottom: 14 } }, dcShow(item.text)),
     rec ? h(React.Fragment, null,
-        h("div", { style: { display: "flex", alignItems: "center", gap: 8, background: C.doneSoft, color: C.done, borderRadius: 12, padding: "12px 14px", fontSize: 14, fontWeight: 800, marginBottom: 14 } }, h(Icon, { name: "check", size: 18, sw: 2.4 }), `${rec.by}さんが完了（${fmtDT(rec.t)}）`),
+        h("div", { style: { display: "flex", alignItems: "center", gap: 8, background: C.doneSoft, color: C.done, borderRadius: 12, padding: "12px 14px", fontSize: 14, fontWeight: 800, marginBottom: 14 } }, h(Icon, { name: "check", size: 18, sw: 2.4 }), `${rec.by}さんが完了（${fmtDT(rec.t)}）${rec.n != null ? `・${rec.n}${item.cnt || ""}` : ""}`),
         h("button", { type: "button", className: "fk-tap", onClick: onUndo, style: { ...subBtn, width: "100%" } }, "未完了に戻す"))
     : h(React.Fragment, null,
-        h(NamePick, { staff, onPick: (n) => onCheck(n) })));
+        item.cnt && h("div", { style: { marginBottom: 14 } },
+          h("div", { style: { fontSize: 13, fontWeight: 800, color: C.sub, marginBottom: 6 } }, `いまの${item.cnt}数`),
+          h("div", { style: { display: "flex", alignItems: "center", gap: 8 } },
+            h("input", { type: "number", inputMode: "numeric", min: 0, value: cnt, onChange: (e) => setCnt(e.target.value.replace(/[^0-9]/g, "")), placeholder: "0",
+              style: { ...inStyle, width: 110, fontSize: 22, fontWeight: 900, textAlign: "center" } }),
+            h("span", { style: { fontSize: 16, fontWeight: 800 } }, item.cnt)),
+          same.length > 0 && h("div", { style: { fontSize: 12.5, color: C.sub, fontWeight: 700, marginTop: 6 } }, "今日：" + same.map(i => `${i.time} ${dd[i.id].n}${item.cnt}`).join("・")),
+          cnt === "" && h("div", { style: { fontSize: 12, color: C.drop, fontWeight: 700, marginTop: 6 } }, `${item.cnt}数を入れてから名前を押してください`)),
+        h(NamePick, { staff, onPick: (n) => { if (item.cnt && cnt === "") return; onCheck(n, item.cnt ? Number(cnt) : null); } })));
 }
 
 function DailyCheckView({ items, done, ymd, today, onOpen, hideProgress }) {
@@ -2019,7 +2046,7 @@ function DailyCheckView({ items, done, ymd, today, onOpen, hideProgress }) {
             h("span", { style: { flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 700, lineHeight: 1.45, color: r ? C.sub : C.ink } }, dcShow(i.text)),
             r && h("div", { style: { textAlign: "right", flexShrink: 0 } },
               h("div", { style: { fontSize: 12, fontWeight: 800, color: C.done } }, r.by),
-              h("div", { style: { fontSize: 11.5, color: C.subLight, fontWeight: 700 } }, `${pad(new Date(r.t).getHours())}:${pad(new Date(r.t).getMinutes())}`))); })); }));
+              h("div", { style: { fontSize: 11.5, color: C.subLight, fontWeight: 700 } }, `${pad(new Date(r.t).getHours())}:${pad(new Date(r.t).getMinutes())}${r.n != null ? `・${r.n}${i.cnt || ""}` : ""}`))); })); }));
 }
 
 function DcItemForm({ init, times, onSave, onDelete }) {
@@ -3354,7 +3381,7 @@ function Placeholder({ page, go }) {
 // ───────── 発注表（ペルゴ：ファクトリー課・物流課） ─────────
 // 流れ：朝一に在庫を入れる → 届く日の朝の在庫見込みを計算 → 発注数 → ASPITに入力 → 「発注した」で記録（紙の発注表は使わない）
 const OR_MASTER_KEY = "higo_order_master_v1";
-const APP_VER = "12/3 9:30版";
+const APP_VER = "12/3 22:30版";
 const OR_LOG_KEY = "higo_order_log_v1";
 // 並び順はASPITと同じ（商品コード順）。在庫は数えやすい単位（cu）で入れ、per 個で1ロット（エキス1箱＝10袋、タレ1本＝5袋、麺1箱＝80玉。前の「ぺルゴ発注」シートと同じ）。rate＝売上10万円（税抜）あたりの使用量（2026/10/1〜11/12 の納品書と売上から）。point/pq＝「在庫が point 以下なら pq 頼む」品目
 const OR_HIST = {"2026-11-18": {"qty": {"grill": 8, "ekisu": 6, "tare": 1, "seabura": 5, "men": 9, "gyoza": 7, "kome": 6, "akanegi": 1, "takana": 4}, "by": "納品書", "t": 0}, "2026-10-26": {"qty": {"gyoza": 5, "kome": 5, "takana": 2, "grill": 4, "ekisu": 6, "seabura": 5, "men": 8}, "by": "納品書", "t": 0}, "2026-10-28": {"qty": {"gyoza": 8, "kome": 5, "akanegi": 1, "takana": 4, "grill": 9, "ekisu": 5, "tare": 2, "seabura": 2, "men": 9}, "by": "納品書", "t": 0}, "2026-10-30": {"qty": {"grill": 6, "ekisu": 4, "seabura": 4, "men": 6, "gyoza": 5, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-10-31": {"qty": {"grill": 5, "ekisu": 2, "tare": 1, "seabura": 2, "men": 3, "gyoza": 4, "akanegi": 1, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-01": {"qty": {"grill": 3, "ekisu": 4, "tare": 1, "men": 5, "gyoza": 2, "kome": 6, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-02": {"qty": {"grill": 6, "ekisu": 5, "tare": 1, "seabura": 6, "men": 7, "gyoza": 6, "kome": 5, "takana": 3}, "by": "納品書", "t": 0}, "2026-11-03": {"qty": {"grill": 1, "ekisu": 2, "men": 2}, "by": "納品書", "t": 0}, "2026-11-04": {"qty": {"gyoza": 5, "kome": 4, "takana": 4, "grill": 6, "ekisu": 5, "tare": 2, "seabura": 3, "men": 10}, "by": "納品書", "t": 0}, "2026-11-06": {"qty": {"grill": 4, "ekisu": 3, "tare": 1, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-07": {"qty": {"gyoza": 4, "takana": 2, "grill": 5, "ekisu": 3, "tare": 1, "seabura": 2, "men": 4}, "by": "納品書", "t": 0}, "2026-11-08": {"qty": {"grill": 5, "ekisu": 4, "seabura": 3, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-09": {"qty": {"grill": 5, "ekisu": 6, "tare": 1, "seabura": 5, "men": 7, "gyoza": 4, "kome": 5, "akanegi": 1, "takana": 5}, "by": "納品書", "t": 0}, "2026-11-11": {"qty": {"gyoza": 4, "kome": 3, "takana": 4, "grill": 5, "ekisu": 5, "tare": 1, "seabura": 4, "men": 10}, "by": "納品書", "t": 0}, "2026-11-13": {"qty": {"grill": 5, "ekisu": 4, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-14": {"qty": {"grill": 5, "ekisu": 3, "tare": 1, "seabura": 3, "men": 5, "gyoza": 4, "kome": 6, "goma": 1, "akanegi": 1, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-15": {"qty": {"grill": 3, "ekisu": 4, "tare": 1, "men": 5, "gyoza": 1, "kome": 2, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-16": {"qty": {"grill": 5, "ekisu": 6, "tare": 2, "seabura": 6, "men": 9, "gyoza": 6, "kome": 7, "takana": 3}, "by": "納品書", "t": 0}};
