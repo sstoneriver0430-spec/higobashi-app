@@ -3392,7 +3392,7 @@ const orMasterSeed = () => ({
     { id: "grill",  grp: "ファクトリー", name: "グリル",     unit: "P",  rate: 1.104 },
     { id: "ekisu",  grp: "ファクトリー", name: "エキス",     unit: "箱", rate: 0.928, cu: "袋", per: 10 },
     { id: "tare",   grp: "ファクトリー", name: "ラーたれ",   unit: "本", rate: 0.241, rateAt: 20261119, cu: "袋", per: 5 },
-    { id: "seabura",grp: "ファクトリー", name: "背脂",       unit: "kg", rate: 0.597, cu: "袋", per: 0.5, step: 2, ou: "袋", oq: 2 }, // 11/24 在庫は袋（1袋＝2kg）。11/30 発注数も袋で表示（中はkgのまま2kg刻み。ou=表示の単位、oq=1袋のkg）
+    { id: "seabura",grp: "ファクトリー", name: "背脂",       unit: "袋", rate: 0.597, unitAt: 20261207 }, // 12/7 在庫・発注とも袋（1袋＝2kg）。rate は納品書の数量（＝袋）から出した値なので袋あたり。11/24〜12/6 は中をkgとして扱っていたため発注が半分になっていた
     { id: "men",    grp: "ファクトリー", name: "28番麺",     unit: "箱", rate: 1.35, cu: "玉", per: 80, parts: [["箱", 80], ["袋", 10]] }, // 在庫は「◯箱◯袋」で入れる（1箱＝8袋、1袋＝10玉。11/20 しょーご）
     { id: "gyoza",  grp: "物流",         name: "餃子の皮",   unit: "P",  rate: 0.942 },
     { id: "kome",   grp: "物流",         name: "米",         unit: "袋", rate: 0.905, rateAt: 20261119 },
@@ -3418,6 +3418,8 @@ const orR = (n) => Math.round(n * 10) / 10;
 // 発注数の表示（背脂は中はkg、画面は袋。11/30 しょーご）
 const orQ = (it, x) => it && it.oq ? orR(x / it.oq) : x;
 const orQU = (it) => (it && it.ou) || (it && it.unit) || "";
+// 11/30〜12/6 に発注した背脂の記録は中のkg（＝袋の2倍）で保存されている → 袋に直して読む（12/7 しょーご「袋で基準に」）
+const orLogQ = (id, key, rec) => { const v = Number(rec.qty[id]) || 0; return id === "seabura" && rec.by !== "納品書" && key >= "2026-12-01" && key <= "2026-12-09" ? v / 2 : v; };
 
 // 金種の「当日売上」（税込）を月ごとに読む
 const _orKin = {}, _orKinSub = {};
@@ -3487,7 +3489,7 @@ function orCalc(master, log, slot, basis, stock, timing) {
     let pending = 0, pendNote = [];
     mid.forEach(({ d, s }) => {
       const rec = log[orYmd(d)];
-      if (rec && rec.qty && rec.qty[it.id] != null) { pending += Number(rec.qty[it.id]) || 0; pendNote.push(`${d.getMonth() + 1}/${d.getDate()}着 ${orQ(it, Number(rec.qty[it.id]))}`); }
+      if (rec && rec.qty && rec.qty[it.id] != null) { const rq = orLogQ(it.id, orYmd(d), rec); pending += rq; pendNote.push(`${d.getMonth() + 1}/${d.getDate()}着 ${orQ(it, rq)}`); }
       else { const est = [...Array(s.days)].reduce((a, _, i) => a + use(orAdd(d, i), s.days === 1), 0); pending += Math.round(est); pendNote.push(`${d.getMonth() + 1}/${d.getDate()}着 目安${Math.round(est)}`); }
     });
     const proj = has ? Number(st) + pending - usedBefore : null;
@@ -3505,7 +3507,7 @@ function orCalc(master, log, slot, basis, stock, timing) {
 
 function OrderApp({ go }) {
   const [masterRaw, saveMaster] = useStored(OR_MASTER_KEY, orMasterSeed);
-  const master = (() => { const sd = orMasterSeed().items; return { ...masterRaw, items: masterRaw.items.filter(it => it.id !== "kimuchi").map(it => { const s = sd.find(x => x.id === it.id) || {}; const m = { cu: s.cu, per: s.per, parts: s.parts, step: s.step, ou: s.ou, oq: s.oq, ...it }; if (s.rateAt && (it.rateAt || 0) < s.rateAt) { m.rate = s.rate; m.rateAt = s.rateAt; } if (s.pointAt && (it.pointAt || 0) < s.pointAt) { m.point = s.point; m.pointAt = s.pointAt; } return m; }) }; })();
+  const master = (() => { const sd = orMasterSeed().items; return { ...masterRaw, items: masterRaw.items.filter(it => it.id !== "kimuchi").map(it => { const s = sd.find(x => x.id === it.id) || {}; const m = { cu: s.cu, per: s.per, parts: s.parts, step: s.step, ou: s.ou, oq: s.oq, ...it }; if (s.rateAt && (it.rateAt || 0) < s.rateAt) { m.rate = s.rate; m.rateAt = s.rateAt; } if (s.pointAt && (it.pointAt || 0) < s.pointAt) { m.point = s.point; m.pointAt = s.pointAt; } if (s.unitAt && (it.unitAt || 0) < s.unitAt) { m.unit = s.unit; m.cu = s.cu; m.per = s.per; m.step = s.step; m.ou = s.ou; m.oq = s.oq; m.unitAt = s.unitAt; } return m; }) }; })();
   const [log, saveLog] = useStored(OR_LOG_KEY, orLogSeed);
   const [me] = useMe();
   const today = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; })();
