@@ -3891,6 +3891,46 @@ const JP_HOL = new Set(["2026-11-03","2026-11-23","2027-01-01","2027-01-11","202
 const VO_HOL_KEY = "higo_vorder_hol_v1"; // 祝日・業者の休み { list: [{ d: 届かない日, v: 業者名 or "*", alt: 代わりに届く日 or "" }] }
 const VO_LOG_START = new Date(2026, 10, 14); // これより前の発注は聞かない
 const VO_BUF = 1.1; // 売上のぶれ用に1割上乗せ
+// 年末年始など、業者が止まる前にまとめて発注する（12/18 セントラルキッチンの連絡：12/29〜1/4は稼働停止、12/22の営業終了までに1/5納品分まで）
+const VO_BULK = [
+  { v: "エスペランザ", order: "2026-12-22", stopFrom: "2026-12-29", stopTo: "2027-01-04", until: "2027-01-05",
+    note: "セントラルキッチンは12/29〜1/4お休み。12/22の営業終了までに、1/5納品分までまとめて発注します" }
+];
+// 店の営業の見込み（売上に掛ける）：大晦日は17時まで、元日はお休み
+const VO_DAYF = { "2026-12-31": 0.6, "2027-01-01": 0 };
+const voBulkOf = (v) => VO_BULK.find(b => b.v === v);
+// まとめ発注の対象日か："order"＝まとめて頼む日、"skip"＝まとめ発注に入っているので今日は発注なし
+function voBulkState(b, it, D) {
+  if (!b) return null; const y = orYmd(D);
+  if (y === b.order) return "order";
+  if (y > b.order && orYmd(voDelOf(it, D)) <= b.until) return "skip";
+  return null;
+}
+// まとめ発注の数：届く日ごとに、次に届く日の前日までの分（休みの間は最後の納品でまかなう）
+function voBulkCalc(it, b, D, basis, stock, log) {
+  const L = VO_LINK[it.n], wds = Object.keys(it.r).map(Number);
+  const u = (d) => L.rate * orDaySales(basis, d, false) / 1e5 * VO_BUF * (VO_DAYF[orYmd(d)] ?? 1);
+  const rnd = (r) => L.step ? Math.ceil(r / L.step - 1e-9) * L.step : Math.ceil(r - 1e-9);
+  const until = voYmdD(b.until), first = voDelOf(it, D);
+  // 届く日の一覧（いつもの発注日から決まる届く日。休みの間は除く）
+  const dels = []; for (let p = D; p <= until; p = orAdd(p, 1)) { if (!wds.includes(p.getDay())) continue;
+    const base = voDelOf(it, p), list = [base]; const sp = L.split && L.split[p.getDay()]; if (sp) list.push(orAdd(base, sp));
+    list.forEach(x => { const y = orYmd(x); if (x >= first && x <= until && !(y >= b.stopFrom && y <= b.stopTo) && !dels.some(z => orYmd(z) === y)) dels.push(x); }); }
+  dels.sort((a, c) => a - c);
+  // 今日〜最初に届く日の前日までに使う分と、その間に届く分（前の発注の記録）
+  let pending = 0;
+  for (let p = orAdd(D, -7); p < D; p = orAdd(p, 1)) { const lg = log[orYmd(p)] || {}; if (!wds.includes(p.getDay())) continue;
+    const base = voDelOf(it, p); if (base > D && base < first && lg[L.id] != null) pending += lg[L.id];
+    const sp = L.split && L.split[p.getDay()]; if (sp) { const b2 = orAdd(base, sp); if (b2 > D && b2 < first && lg[L.id + "2"] != null) pending += lg[L.id + "2"]; } }
+  let before = 0.5 * u(D); for (let d = orAdd(D, 1); d < first; d = orAdd(d, 1)) before += u(d);
+  const has = stock !== "" && stock != null;
+  let avail = has ? Number(stock) + pending - before : null;
+  const rows = dels.map((x, i) => { const nx = dels[i + 1] || orAdd(until, 1); let need = 0, to = orAdd(nx, -1);
+    for (let d = x; d < nx; d = orAdd(d, 1)) need += u(d);
+    let q = null; if (avail != null) { q = rnd(Math.max(0, need - Math.max(0, avail))); avail = Math.max(0, avail) + q - need; }
+    return { date: x, to, need, qty: q, key: orYmd(x) }; });
+  return { rows, pending, before, L, has };
+}
 // D（発注日）に頼む数：届く日の翌の発注分が届くまでに使う量 −（今の在庫＋間に届く分）
 function voCalc(it, D, basis, stock, log, v, hol) {
   const L = VO_LINK[it.n], days = Object.keys(it.r).map(Number);
@@ -3913,6 +3953,9 @@ function voCalc(it, D, basis, stock, log, v, hol) {
     if (q != null) { pending += q * (L.per || 1); pends.push({ d: pd, q: q * (L.per || 1) }); }
     else if (days.includes(p.getDay()) && p >= VO_LOG_START) missing.push({ p, pd }); // 発注日なのに記録がない
   }
+  // まとめ発注（年末年始など）で記録した分も、間に届く分に入れる
+  for (let p = orAdd(D, -21); p < D; p = orAdd(p, 1)) { const bk = (log[orYmd(p)] || {})[L.id + "_bulk"]; if (!bk) continue;
+    Object.keys(bk).forEach(y => { const x = voYmdD(y); if (x > D && x < nextDel) { pending += bk[y]; pends.push({ d: x, q: bk[y] }); } }); }
   const has = stock !== "" && stock != null;
   const rnd = (r) => L.step ? Math.ceil(r / L.step) * L.step : r;
   const sp = !dl.off && L.split && L.split[D.getDay()];
@@ -3995,7 +4038,9 @@ function VendorOrderApp({ go }) {
   const toggleDone = (x) => {
     const on = !doneMap[x.v], nd = { ...doneMap }; if (on) nd[x.v] = true; else delete nd[x.v];
     const q = { ...dayLog, _done: nd };
-    if (on) x.items.forEach(it => { const L = VO_LINK[it.n]; if (L && it.r[d] && voNeedRec(L)) { const v = qtyOf(it); if (v != null) q[L.id] = v; if (L.split && L.split[d]) { const v2 = qtyOf2(it); if (v2 != null) q[L.id + "2"] = v2; } } });
+    if (on && bulkSt(x) === "order") { const b = voBulkOf(x.v), it = bulkIt(x), L = VO_LINK[it.n], c = voBulkCalc(it, b, D, basis, stock[L.id], vlog), m = {};
+      c.rows.forEach(r => { const k = L.id + "_" + r.key, v = over[k] != null ? over[k] : r.qty; if (v != null) m[r.key] = v; }); if (Object.keys(m).length) q[L.id + "_bulk"] = m; }
+    if (on && !bulkSt(x)) x.items.forEach(it => { const L = VO_LINK[it.n]; if (L && it.r[d] && voNeedRec(L)) { const v = qtyOf(it); if (v != null) q[L.id] = v; if (L.split && L.split[d]) { const v2 = qtyOf2(it); if (v2 != null) q[L.id + "2"] = v2; } } });
     saveVlog({ ...vlog, [dKey]: q }); setMsg(on ? `${x.v}：完了にしました` : `${x.v}：チェックを外しました`);
   };
   const ordVs = vs.filter(x => !x.tel), doneN = vs.filter(x => doneMap[x.v]).length;
@@ -4071,6 +4116,43 @@ function VendorOrderApp({ go }) {
   // ── 業者ごとのカード（売上連動の品目 → 基準で見る品目）
   const colHead = h("div", { style: { display: "flex", gap: 10, padding: "8px 14px", background: C.lineSoft, fontSize: 11, fontWeight: 800, color: C.sub } },
     h("span", { style: { flex: 1 } }, "品目"), h("span", { style: { width: 60, textAlign: "center" } }, "今の在庫"), h("span", { style: { width: 104, textAlign: "center" } }, "発注数"));
+  // ── まとめ発注（年末年始など）
+  const bulkIt = (x) => x.items.find(it => VO_LINK[it.n] && it.r[d]);
+  const bulkSt = (x) => { const b = voBulkOf(x.v), it = bulkIt(x); return b && it ? voBulkState(b, it, D) : null; };
+  const bulkHide = (x) => !!bulkSt(x);
+  const bulkBox = (x) => {
+    const st = bulkSt(x); if (!st) return null; const b = voBulkOf(x.v), it = bulkIt(x), L = VO_LINK[it.n];
+    const head = h("div", { style: { padding: "10px 14px", background: "#FFF6E8", borderBottom: `1px solid ${C.lineSoft}`, fontSize: 12.5, fontWeight: 700, color: "#8A5A12", lineHeight: 1.6 } }, voJp(b.note));
+    if (st === "skip") return h(React.Fragment, null, head,
+      h("div", { style: { padding: "14px 16px", fontSize: 14, fontWeight: 800, color: C.ink, lineHeight: 1.6 } }, voJp(`${orMD(voYmdD(b.order))}に、${orMD(voYmdD(b.until))}納品分までまとめて発注済みです。今日は発注なし`)));
+    const id = L.id, sv = stock[id], c = voBulkCalc(it, b, D, basis, sv, vlog), bq = (k, q) => over[id + "_" + k] != null ? over[id + "_" + k] : isPast && dayLog[id + "_bulk"] ? dayLog[id + "_bulk"][k] : q;
+    const total = c.rows.reduce((a, r) => a + (bq(r.key, r.qty) || 0), 0);
+    return h(React.Fragment, null, head,
+      h("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderBottom: `1px solid ${C.lineSoft}` } },
+        h("div", { style: { flex: 1, minWidth: 0 } },
+          h("div", { style: { fontSize: 16, fontWeight: 800 } }, it.n),
+          h("div", { style: { fontSize: 12, color: C.sub, marginTop: 3, lineHeight: 1.45 } }, voJp(`今日〜${orMD(orAdd(c.rows.length ? c.rows[0].date : D, -1))}に使う見込み ${orR(c.before)}${L.unit}`), c.pending ? ` − 届く分${c.pending}` : "")),
+        h("div", { style: { width: 60, display: "flex", flexDirection: "column", alignItems: "center", gap: 2 } },
+          h("input", { type: "text", inputMode: "decimal", value: sv == null ? "" : String(sv), placeholder: "—", "aria-label": `${it.n}の今の在庫`, onFocus: e => e.target.select(),
+            onChange: e => { const v = e.target.value.replace(/[^\d.]/g, ""); setStock(s => ({ ...s, [id]: v })); setOver(o => { const n = {}; Object.keys(o).forEach(k => { if (!k.startsWith(id + "_")) n[k] = o[k]; }); return n; }); },
+            style: { width: 60, height: 44, boxSizing: "border-box", borderRadius: 10, border: `1.5px solid ${sv ? C.cyan : C.line}`, padding: 0, fontSize: 18, fontWeight: 700, textAlign: "center", color: C.ink, background: C.card, outline: "none", fontFamily: FONT } }),
+          h("span", { style: { fontSize: 10.5, color: C.subLight } }, "今の在庫"))),
+      c.rows.map((r, i) => { const q = bq(r.key, r.qty), k = id + "_" + r.key, days = Math.round((r.to - r.date) / 864e5) + 1;
+        return h("div", { key: r.key, style: { display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderTop: i ? `1px solid ${C.lineSoft}` : "none" } },
+          h("div", { style: { flex: 1, minWidth: 0 } },
+            h("span", { style: { display: "inline-block", fontSize: 12, fontWeight: 800, borderRadius: 999, padding: "2px 9px", color: "#fff", background: days > 1 ? C.drop : C.cyanDeep, whiteSpace: "nowrap" } }, `${orMD(r.date)}の欄`),
+            h("div", { style: { fontSize: 12, color: C.sub, marginTop: 4, lineHeight: 1.45 } }, voJp(days > 1 ? `${orMD(r.date)}〜${orMD(r.to)}の${days}日分　見込み ${orR(r.need)}${L.unit}` : `見込み ${orR(r.need)}${L.unit}`))),
+          h("div", { style: { width: 104, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 4 } },
+            q == null ? h("span", { style: { fontSize: 12, color: C.subLight, width: "100%", textAlign: "center" } }, "在庫を入れる")
+            : h(React.Fragment, null,
+              h("button", { type: "button", "aria-label": "減らす", style: step, onClick: () => setOver(o => ({ ...o, [k]: Math.max(0, q - (L.step || 1)) })) }, "−"),
+              h("div", { style: { width: 38, textAlign: "center", lineHeight: 1.05 } },
+                h("div", { style: { fontSize: 22, fontWeight: 900, color: q === 0 ? C.subLight : C.ink, fontVariantNumeric: "tabular-nums" } }, q),
+                h("div", { style: { fontSize: 10.5, color: C.sub, fontWeight: 700 } }, L.unit)),
+              h("button", { type: "button", "aria-label": "増やす", style: step, onClick: () => setOver(o => ({ ...o, [k]: q + (L.step || 1) })) }, "+")))); }),
+      c.has && h("div", { style: { display: "flex", justifyContent: "space-between", padding: "10px 14px", borderTop: `1px solid ${C.lineSoft}`, background: C.lineSoft, fontSize: 13.5, fontWeight: 800 } },
+        h("span", null, `合計（${c.rows.length}回分）`), h("span", { style: { fontVariantNumeric: "tabular-nums" } }, `${total}${L.unit}`)));
+  };
   const vendorCard = (x) => {
     const lk = x.items.filter(it => VO_LINK[it.n] && it.r[d]);
     const rest = x.items.filter(it => !VO_LINK[it.n] && it.r[d]);
@@ -4078,7 +4160,7 @@ function VendorOrderApp({ go }) {
     const done = !!doneMap[x.v];
     // この先1週間の納品日が祝日にあたり、まだ休みの入力がないもの（11/20 しょーご：中日本フード23日休みなのに3日分で出た）
     const holWarn = isPhone(x) || isPast ? [] : (() => { const out = new Set();
-      for (let i = 0; i < 7; i++) { const p = orAdd(D, i); x.items.forEach(it => { if (!it.r[p.getDay()]) return; const b = orYmd(voDelOf(it, p)); if (JP_HOL.has(b) && !voHolOf(hol, x.v, b) && b >= orYmd(today0)) out.add(b); }); }
+      for (let i = 0; i < 7; i++) { const p = orAdd(D, i); x.items.forEach(it => { if (!it.r[p.getDay()]) return; const b = orYmd(voDelOf(it, p)); const bk = voBulkOf(x.v); if (bk && b >= bk.stopFrom && b <= bk.stopTo) return; if (JP_HOL.has(b) && !voHolOf(hol, x.v, b) && b >= orYmd(today0)) out.add(b); }); }
       return [...out].sort(); })();
     const addHol = (b) => saveHol({ list: [...((hol && hol.list) || []).filter(e => !(e.d === b && e.v === x.v)), { d: b, v: x.v, alt: "" }] });
     return h("div", { key: x.v, style: { ...cardStyle, overflow: "hidden", marginBottom: 12, opacity: done ? .55 : 1 } },
@@ -4095,8 +4177,9 @@ function VendorOrderApp({ go }) {
         return h("div", { key: "hw" + b, style: { display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "#FFF6E8", borderBottom: `1px solid ${C.lineSoft}` } },
           h("div", { style: { flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 700, color: "#8A5A12", lineHeight: 1.5 } }, voJp(`${bd.getMonth() + 1}/${bd.getDate()}（${WD[bd.getDay()]}・祝）に届く予定があります。　休みなら押してください`)),
           h("button", { type: "button", className: "fk-tap", onClick: () => addHol(b), style: { flexShrink: 0, minHeight: 36, padding: "0 12px", borderRadius: 999, border: "none", background: "#8A5A12", color: "#fff", fontSize: 12.5, fontWeight: 800, cursor: "pointer", fontFamily: FONT, whiteSpace: "nowrap" } }, `${bd.getDate()}日は休み`)); }),
-      lk.length > 0 && colHead,
-      lk.map((it, i) => linkRow(it, i, x)),
+      bulkBox(x),
+      !bulkHide(x) && lk.length > 0 && colHead,
+      !bulkHide(x) && lk.map((it, i) => linkRow(it, i, x)),
       gs.map((g, i) => { const b = voSplit(g.its[0].r[d]);
         return h("div", { key: g.k, style: { padding: "12px 16px", borderTop: (i || lk.length) ? `1px solid ${C.lineSoft}` : "none" } },
           h("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } },
