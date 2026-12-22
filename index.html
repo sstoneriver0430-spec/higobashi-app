@@ -2992,7 +2992,7 @@ function HomeTodo({ go }) {
       rows.push({ b, k: "clean_" + b, title: t, sub: on.map(k => sc[k]).join("・"), done: n >= on.length, go: "clean" }); });
   } catch (e) {}
   try { // インフォマート
-    const vs = voVendorsOn(wd); const dl = (readStored(VO_LOG_KEY, () => ({}))[ymd] || {})._done || {};
+    const vs = voVendorsOn(now); const dl = (readStored(VO_LOG_KEY, () => ({}))[ymd] || {})._done || {};
     const n = vs.filter(x => dl[x.v]).length;
     if (vs.length) rows.push({ b: "idle", k: "vorder", title: "インフォマート発注", sub: `14〜16時ごろ　${n}/${vs.length}社 完了`, done: n >= vs.length, go: "vorder" });
   } catch (e) {}
@@ -3381,7 +3381,7 @@ function Placeholder({ page, go }) {
 // ───────── 発注表（ペルゴ：ファクトリー課・物流課） ─────────
 // 流れ：朝一に在庫を入れる → 届く日の朝の在庫見込みを計算 → 発注数 → ASPITに入力 → 「発注した」で記録（紙の発注表は使わない）
 const OR_MASTER_KEY = "higo_order_master_v1";
-const APP_VER = "12/7 16:20版";
+const APP_VER = "12/22 21:10版";
 const OR_LOG_KEY = "higo_order_log_v1";
 // 並び順はASPITと同じ（商品コード順）。在庫は数えやすい単位（cu）で入れ、per 個で1ロット（エキス1箱＝10袋、タレ1本＝5袋、麺1箱＝80玉。前の「ぺルゴ発注」シートと同じ）。rate＝売上10万円（税抜）あたりの使用量（2026/10/1〜11/12 の納品書と売上から）。point/pq＝「在庫が point 以下なら pq 頼む」品目
 const OR_HIST = {"2026-11-18": {"qty": {"grill": 8, "ekisu": 6, "tare": 1, "seabura": 5, "men": 9, "gyoza": 7, "kome": 6, "akanegi": 1, "takana": 4}, "by": "納品書", "t": 0}, "2026-10-26": {"qty": {"gyoza": 5, "kome": 5, "takana": 2, "grill": 4, "ekisu": 6, "seabura": 5, "men": 8}, "by": "納品書", "t": 0}, "2026-10-28": {"qty": {"gyoza": 8, "kome": 5, "akanegi": 1, "takana": 4, "grill": 9, "ekisu": 5, "tare": 2, "seabura": 2, "men": 9}, "by": "納品書", "t": 0}, "2026-10-30": {"qty": {"grill": 6, "ekisu": 4, "seabura": 4, "men": 6, "gyoza": 5, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-10-31": {"qty": {"grill": 5, "ekisu": 2, "tare": 1, "seabura": 2, "men": 3, "gyoza": 4, "akanegi": 1, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-01": {"qty": {"grill": 3, "ekisu": 4, "tare": 1, "men": 5, "gyoza": 2, "kome": 6, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-02": {"qty": {"grill": 6, "ekisu": 5, "tare": 1, "seabura": 6, "men": 7, "gyoza": 6, "kome": 5, "takana": 3}, "by": "納品書", "t": 0}, "2026-11-03": {"qty": {"grill": 1, "ekisu": 2, "men": 2}, "by": "納品書", "t": 0}, "2026-11-04": {"qty": {"gyoza": 5, "kome": 4, "takana": 4, "grill": 6, "ekisu": 5, "tare": 2, "seabura": 3, "men": 10}, "by": "納品書", "t": 0}, "2026-11-06": {"qty": {"grill": 4, "ekisu": 3, "tare": 1, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-07": {"qty": {"gyoza": 4, "takana": 2, "grill": 5, "ekisu": 3, "tare": 1, "seabura": 2, "men": 4}, "by": "納品書", "t": 0}, "2026-11-08": {"qty": {"grill": 5, "ekisu": 4, "seabura": 3, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-09": {"qty": {"grill": 5, "ekisu": 6, "tare": 1, "seabura": 5, "men": 7, "gyoza": 4, "kome": 5, "akanegi": 1, "takana": 5}, "by": "納品書", "t": 0}, "2026-11-11": {"qty": {"gyoza": 4, "kome": 3, "takana": 4, "grill": 5, "ekisu": 5, "tare": 1, "seabura": 4, "men": 10}, "by": "納品書", "t": 0}, "2026-11-13": {"qty": {"grill": 5, "ekisu": 4, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-14": {"qty": {"grill": 5, "ekisu": 3, "tare": 1, "seabura": 3, "men": 5, "gyoza": 4, "kome": 6, "goma": 1, "akanegi": 1, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-15": {"qty": {"grill": 3, "ekisu": 4, "tare": 1, "men": 5, "gyoza": 1, "kome": 2, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-16": {"qty": {"grill": 5, "ekisu": 6, "tare": 2, "seabura": 6, "men": 9, "gyoza": 6, "kome": 7, "takana": 3}, "by": "納品書", "t": 0}};
@@ -3815,6 +3815,10 @@ function OrderExEditor({ master, saveMaster }) {
 const VO_INFOMART = "https://www2.infomart.co.jp/mypage/mypage_fb.page?1";
 const VO_REST = ["ストロー・飴", "トイレットペーパー", "ウーロン茶", "ガーリックパウダー", "強力粉・片栗粉", "パームたわし", "ガラスピックナー", "マジックリン", "ブラックペッパー", "つまようじ", "きざみのり", "すりごま・塩", "ハバネロパウダー"];
 const voSame = (days, txt) => Object.fromEntries(days.map(d => [d, txt]));
+// 曜日でなく「◯日ごと」に確認する品目（ev）。Dは日付（数字なら曜日だけで見る）
+const voEvOn = (ev, D) => { const [a, b, c] = ev.start.split("-").map(Number); const k = Math.round((new Date(D.getFullYear(), D.getMonth(), D.getDate()) - new Date(a, b - 1, c)) / 864e5); return k >= 0 && k % ev.n === 0; };
+const voEvNext = (ev, D) => { let x = new Date(D.getFullYear(), D.getMonth(), D.getDate()); for (let i = 0; i < 40 && !voEvOn(ev, x); i++) x = new Date(x.getFullYear(), x.getMonth(), x.getDate() + 1); return x; };
+const voR = (it, D) => typeof D === "number" ? it.r[D] : it.ev ? (voEvOn(it.ev, D) ? it.ev.t : "") : it.r[D.getDay()];
 const VO_ENDO = [2, 4, 0]; // 火・木・日（もとは火・木・土）
 const voEndo = (a, b, c) => ({ 2: a, 4: b, 0: c });
 const VO_DATA = [
@@ -3834,6 +3838,8 @@ const VO_DATA = [
     ...[["味玉のタレ", "1袋"], ["M黒マー油"], ["赤虎のタレ", "1袋"], ["マー油"]].map(([n, use]) => ({ n, use, r: { 1: "残り2個で発注", 3: "残り2個で発注", 5: "残り3個で発注" } }))] },
   { v: "KCC", items: ["おしぼり", "紙エプロン", "ポリ袋NO.20", "ニトリル各種"].map(n => ({ n, r: {
     1: "予備がなければ発注　※エプロンは20個で頼む（水曜納品）", 3: "予備がなければ発注　※エプロンは20個で頼む（金曜納品）", 4: "予備がなければ発注　※エプロンは20個で頼む（月曜納品）" } })) },
+  { v: "ピー・ディー・シー", check: true, note: "10日ごとに確認（2026-12-22から）", items: [
+    { n: "ロール", r: {}, ev: { start: "2026-12-22", n: 10, t: "2ロール以下なら最短の納品日に発注" } }] },
   { v: "森岡商店", check: true, items: [
     { n: "割りばし", r: voSame([1, 2, 3, 6, 0], "2階の在庫がなくなれば2日後に発注") }] },
   { v: "今井商店", tel: "078-303-3031", note: "インフォマート外（電話）", items: [
@@ -3868,7 +3874,7 @@ function voGroup(items, d) {
 // インフォマートの取引先の並び（電話の業者は最後）
 const VO_ORDER = ["エンド商事", "福島鰹", "セーフティー・クライシス", "兼光産業", "森岡商店", "丸善", "ジャパンフロントファーム", "ピー・ディー・シー", "エスペランザ", "KCC", "太伸", "中日本フード"];
 const voRank = (x) => x.tel ? 999 : (VO_ORDER.indexOf(x.v) + 1 || 900);
-function voVendorsOn(d) { return VO_DATA.filter(x => x.items.some(it => it.r[d])).sort((a, b) => voRank(a) - voRank(b)); }
+function voVendorsOn(d) { return VO_DATA.filter(x => x.items.some(it => voR(it, d))).sort((a, b) => voRank(a) - voRank(b)); }
 
 // 売上と連動させる品目（率＝税抜売上10万円あたりの使用量。10/19〜11/15の発注実績÷売上から。lt＝発注から納品までの日数）
 const VO_LINK = {
@@ -3982,7 +3988,7 @@ function voByRule(items, d) {
 // 「10袋合わせ（木曜納品）」→ 本文と納品曜日に分ける
 // インフォマートで「何日の欄」に入れるか（＝届く日）
 function voDelOf(it, D) {
-  const t = it.r[D.getDay()] || "", nextWd = (ch) => { let x = orAdd(D, 1); while (WD[x.getDay()] !== ch) x = orAdd(x, 1); return x; };
+  const t = voR(it, D) || "", nextWd = (ch) => { let x = orAdd(D, 1); while (WD[x.getDay()] !== ch) x = orAdd(x, 1); return x; };
   let m;
   if ((m = /（(.)曜納品）/.exec(t))) return nextWd(m[1]);
   if ((m = /（(.)）に発注/.exec(t))) return nextWd(m[1]);
@@ -4015,7 +4021,7 @@ function VendorOrderApp({ go }) {
   const [all, setAll] = useState(false);
   const today0 = (() => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; })();
   const D = orAdd(today0, off), d = D.getDay(), isPast = off < 0;
-  const vs = voVendorsOn(d);
+  const vs = voVendorsOn(D);
   const dKey = orYmd(D), draftKey = "higo_vorder_draft_" + dKey;
   const [vlog, saveVlog] = useStored(VO_LOG_KEY, () => ({}));
   const [hol, saveHol] = useStored(VO_HOL_KEY, () => ({ list: [] }));
@@ -4027,7 +4033,7 @@ function VendorOrderApp({ go }) {
   useEffect(() => { try { if (Object.keys(stock).length || Object.keys(over).length) localStorage.setItem(draftKey, JSON.stringify({ stock, over })); } catch (e) {} }, [stock, over, draftKey]);
   useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(""), 2200); return () => clearTimeout(t); }, [msg]);
   const basis = orSalesBasis(today0);
-  const linkedBy = vs.map(x => ({ x, items: x.items.filter(it => VO_LINK[it.n] && it.r[d]) })).filter(g => g.items.length);
+  const linkedBy = vs.map(x => ({ x, items: x.items.filter(it => VO_LINK[it.n] && voR(it, D)) })).filter(g => g.items.length);
   const linked = linkedBy.flatMap(g => g.items);
   const calcOf = (it) => voCalc(it, D, basis, stock[VO_LINK[it.n].id], vlog, voVendorOf(it.n), hol);
   const dayLog = vlog[dKey] || {}, doneMap = dayLog._done || {};
@@ -4040,7 +4046,7 @@ function VendorOrderApp({ go }) {
     const q = { ...dayLog, _done: nd };
     if (on && bulkSt(x) === "order") { const b = voBulkOf(x.v), it = bulkIt(x), L = VO_LINK[it.n], c = voBulkCalc(it, b, D, basis, stock[L.id], vlog), m = {};
       c.rows.forEach(r => { const k = L.id + "_" + r.key, v = over[k] != null ? over[k] : r.qty; if (v != null) m[r.key] = v; }); if (Object.keys(m).length) q[L.id + "_bulk"] = m; }
-    if (on && !bulkSt(x)) x.items.forEach(it => { const L = VO_LINK[it.n]; if (L && it.r[d] && voNeedRec(L)) { const v = qtyOf(it); if (v != null) q[L.id] = v; if (L.split && L.split[d]) { const v2 = qtyOf2(it); if (v2 != null) q[L.id + "2"] = v2; } } });
+    if (on && !bulkSt(x)) x.items.forEach(it => { const L = VO_LINK[it.n]; if (L && voR(it, D) && voNeedRec(L)) { const v = qtyOf(it); if (v != null) q[L.id] = v; if (L.split && L.split[d]) { const v2 = qtyOf2(it); if (v2 != null) q[L.id + "2"] = v2; } } });
     saveVlog({ ...vlog, [dKey]: q }); setMsg(on ? `${x.v}：完了にしました` : `${x.v}：チェックを外しました`);
   };
   const ordVs = vs.filter(x => !x.tel), doneN = vs.filter(x => doneMap[x.v]).length;
@@ -4066,7 +4072,7 @@ function VendorOrderApp({ go }) {
   // ── 売上連動（在庫を入れる）
   const step = { width: 30, height: 30, borderRadius: 999, border: "none", background: C.lineSoft, color: C.ink, fontSize: 17, fontWeight: 700, cursor: "pointer", display: "grid", placeItems: "center", lineHeight: 1, padding: 0 };
   const linkRow = (it, i, x) => {
-    const c = calcOf(it), L = c.L, q = qtyOf(it), id = L.id, sv = stock[id], b = voSplit(it.r[d]);
+    const c = calcOf(it), L = c.L, q = qtyOf(it), id = L.id, sv = stock[id], b = voSplit(voR(it, D));
     const miss = c.missing.map(m => { const mid = m.id2 ? id + "2" : id, k = orYmd(m.p) + "_" + mid;
       return h("div", { key: k, style: { margin: "0 14px 12px", padding: "10px 12px", borderRadius: 10, background: C.cyanSoft } },
         h("div", { style: { fontSize: 12.5, fontWeight: 800, color: C.ink, lineHeight: 1.5 } }, `${orMD(m.p)}の発注数が未記録`),
@@ -4117,7 +4123,7 @@ function VendorOrderApp({ go }) {
   const colHead = h("div", { style: { display: "flex", gap: 10, padding: "8px 14px", background: C.lineSoft, fontSize: 11, fontWeight: 800, color: C.sub } },
     h("span", { style: { flex: 1 } }, "品目"), h("span", { style: { width: 60, textAlign: "center" } }, "今の在庫"), h("span", { style: { width: 104, textAlign: "center" } }, "発注数"));
   // ── まとめ発注（年末年始など）
-  const bulkIt = (x) => x.items.find(it => VO_LINK[it.n] && it.r[d]);
+  const bulkIt = (x) => x.items.find(it => VO_LINK[it.n] && voR(it, D));
   const bulkSt = (x) => { const b = voBulkOf(x.v), it = bulkIt(x); return b && it ? voBulkState(b, it, D) : null; };
   const bulkHide = (x) => !!bulkSt(x);
   const bulkBox = (x) => {
@@ -4154,13 +4160,13 @@ function VendorOrderApp({ go }) {
         h("span", null, `合計（${c.rows.length}回分）`), h("span", { style: { fontVariantNumeric: "tabular-nums" } }, `${total}${L.unit}`)));
   };
   const vendorCard = (x) => {
-    const lk = x.items.filter(it => VO_LINK[it.n] && it.r[d]);
-    const rest = x.items.filter(it => !VO_LINK[it.n] && it.r[d]);
-    const gs = []; rest.forEach(it => { const dlx = voDel(it, D, x.v, hol), col = isPhone(x) ? "" : orYmd(dlx.date) + (dlx.off ? "off" : ""), k = it.r[d] + "|" + col, g = gs.find(z => z.k === k); if (g) g.its.push(it); else gs.push({ k, its: [it] }); });
+    const lk = x.items.filter(it => VO_LINK[it.n] && voR(it, D));
+    const rest = x.items.filter(it => !VO_LINK[it.n] && voR(it, D));
+    const gs = []; rest.forEach(it => { const dlx = voDel(it, D, x.v, hol), col = isPhone(x) ? "" : orYmd(dlx.date) + (dlx.off ? "off" : ""), k = voR(it, D) + "|" + col, g = gs.find(z => z.k === k); if (g) g.its.push(it); else gs.push({ k, its: [it] }); });
     const done = !!doneMap[x.v];
     // この先1週間の納品日が祝日にあたり、まだ休みの入力がないもの（11/20 しょーご：中日本フード23日休みなのに3日分で出た）
     const holWarn = isPhone(x) || isPast ? [] : (() => { const out = new Set();
-      for (let i = 0; i < 7; i++) { const p = orAdd(D, i); x.items.forEach(it => { if (!it.r[p.getDay()]) return; const b = orYmd(voDelOf(it, p)); const bk = voBulkOf(x.v); if (bk && b >= bk.stopFrom && b <= bk.stopTo) return; if (JP_HOL.has(b) && !voHolOf(hol, x.v, b) && b >= orYmd(today0)) out.add(b); }); }
+      for (let i = 0; i < 7; i++) { const p = orAdd(D, i); x.items.forEach(it => { if (!voR(it, p)) return; const b = orYmd(voDelOf(it, p)); const bk = voBulkOf(x.v); if (bk && b >= bk.stopFrom && b <= bk.stopTo) return; if (JP_HOL.has(b) && !voHolOf(hol, x.v, b) && b >= orYmd(today0)) out.add(b); }); }
       return [...out].sort(); })();
     const addHol = (b) => saveHol({ list: [...((hol && hol.list) || []).filter(e => !(e.d === b && e.v === x.v)), { d: b, v: x.v, alt: "" }] });
     return h("div", { key: x.v, style: { ...cardStyle, overflow: "hidden", marginBottom: 12, opacity: done ? .55 : 1 } },
@@ -4180,7 +4186,7 @@ function VendorOrderApp({ go }) {
       bulkBox(x),
       !bulkHide(x) && lk.length > 0 && colHead,
       !bulkHide(x) && lk.map((it, i) => linkRow(it, i, x)),
-      gs.map((g, i) => { const b = voSplit(g.its[0].r[d]);
+      gs.map((g, i) => { const b = voSplit(voR(g.its[0], D));
         return h("div", { key: g.k, style: { padding: "12px 16px", borderTop: (i || lk.length) ? `1px solid ${C.lineSoft}` : "none" } },
           h("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" } },
             h("span", { style: { fontSize: 15, fontWeight: 900, color: C.ink, lineHeight: 1.45 } }, voNames(g.its.map(it => it.n))),
@@ -4192,6 +4198,10 @@ function VendorOrderApp({ go }) {
   // ── 基準表（取引先別）
   const wBadge = (w) => h("span", { style: { flexShrink: 0, width: 26, height: 26, borderRadius: 8, display: "grid", placeItems: "center", fontSize: 13, fontWeight: 900, background: w === todayD ? C.ink : C.lineSoft, color: w === todayD ? "#fff" : C.ink } }, WD[w]);
   const allView = VO_DATA.map(x => {
+    if (x.items.some(it => it.ev)) return h("div", { key: x.v, style: { ...cardStyle, overflow: "hidden", marginBottom: 12 } }, vHead(x),
+      x.items.map((it, ri) => h("div", { key: ri, style: { padding: "12px 16px", borderTop: ri ? `1px solid ${C.lineSoft}` : "none" } },
+        h("div", { style: { fontSize: 15, fontWeight: 900, lineHeight: 1.5 } }, it.n),
+        h("div", { style: { fontSize: 14, fontWeight: 800, color: C.ink, lineHeight: 1.5, marginTop: 6 } }, voJp(`${it.ev.n}日ごと（次は${orMD(voEvNext(it.ev, today0))}）　${it.ev.t}`)))));
     const ws = VO_WEEK.filter(w => x.items.some(it => it.r[w]));
     const rows = []; x.items.forEach(it => { const key = ws.map(w => it.r[w] || "").join("|"); const r = rows.find(z => z.key === key); if (r) r.names.push(it.n); else rows.push({ key, names: [it.n], it }); });
     const nameLine = (r) => h("div", { style: { fontSize: 15, fontWeight: 900, lineHeight: 1.5 } }, voNames(r.names),
@@ -4220,8 +4230,8 @@ function VendorOrderApp({ go }) {
           h("button", { type: "button", className: "fk-tap", onClick: () => setWk(wk === 0 ? -1 : 0), style: { border: `1.5px solid ${C.line}`, background: C.card, borderRadius: 999, minHeight: 34, padding: "0 14px", fontSize: 13, fontWeight: 800, color: C.ink, cursor: "pointer", fontFamily: FONT } }, wk === 0 ? "‹ 過去7日" : "今日から7日 ›"),
           h("div", { style: { fontSize: 12, fontWeight: 700, color: C.sub } }, wk === 0 ? `${orMD(today0)}〜${orMD(orAdd(today0, 6))}` : `${orMD(orAdd(today0, -7))}〜${orMD(orAdd(today0, -1))}`)),
         h("div", { style: { display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 5 } },
-          [0, 1, 2, 3, 4, 5, 6].map(i => { const o = wk === 0 ? i : i - 7, x = orAdd(today0, o), w = x.getDay(), on = o === off, n = voVendorsOn(w).length;
-            const lg = vlog[orYmd(x)] || {}, dn = Object.keys(lg._done || {}).length, allDone = n > 0 && voVendorsOn(w).every(v => (lg._done || {})[v.v]);
+          [0, 1, 2, 3, 4, 5, 6].map(i => { const o = wk === 0 ? i : i - 7, x = orAdd(today0, o), w = x.getDay(), on = o === off, n = voVendorsOn(x).length;
+            const lg = vlog[orYmd(x)] || {}, dn = Object.keys(lg._done || {}).length, allDone = n > 0 && voVendorsOn(x).every(v => (lg._done || {})[v.v]);
             return h("button", { key: o, type: "button", className: "fk-tap", onClick: () => setOff(o), style: { border: "none", borderRadius: 12, padding: "7px 0 6px", cursor: "pointer", fontFamily: FONT, background: on ? C.ink : o < 0 ? C.lineSoft : C.card, color: on ? "#fff" : C.ink, boxShadow: on ? "none" : `inset 0 0 0 1px ${C.line}` } },
               h("div", { style: { fontSize: 15, fontWeight: 900 } }, WD[w]),
               h("div", { style: { fontSize: 10.5, fontWeight: 700, opacity: .75, marginTop: 1, fontVariantNumeric: "tabular-nums" } }, `${x.getMonth() + 1}/${x.getDate()}`),
@@ -4271,7 +4281,7 @@ function VoHolEditor({ hol, saveHol, today0 }) {
 }
 
 function HomeVendorOrder({ go }) {
-  const vs = voVendorsOn(new Date().getDay());
+  const vs = voVendorsOn(new Date());
   const p = PAGES.find(x => x.k === "order");
   return h(MenuRow, { icon: p.icon, tint: p.tint, soft: p.soft, title: "インフォマート発注", badge: vs.length ? `今日 ${vs.length}社` : "今日はなし", onClick: () => go("vorder") });
 }
