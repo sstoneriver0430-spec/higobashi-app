@@ -516,7 +516,7 @@ const photoCache = {};
 const PHOTO_PH = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="#E6E2DA"/></svg>');
 function sharedKind(key) {
   const m = { [A_KEY]: "list", [B_KEY]: "list", [L_KEY]: "list", [BD_KEY]: "list",
-    [P_KEY]: "single", [STAFF_KEY]: "single", [QSA_KEY]: "single", [SHIFT_KEY]: "single", [SHN_KEY]: "single", [CL_MASTER_KEY]: "single", [DC_ITEMS_KEY]: "single",
+    [P_KEY]: "single", [STAFF_KEY]: "single", [QSA_KEY]: "single", [SHIFT_KEY]: "single", [IV_KEY]: "single", [SHN_KEY]: "single", [CL_MASTER_KEY]: "single", [DC_ITEMS_KEY]: "single",
     [OR_MASTER_KEY]: "single", [OR_LOG_KEY]: "single", [VO_LOG_KEY]: "single", [VO_HOL_KEY]: "single", [CL_SCHED_KEY]: "map", [CL_DONE_KEY]: "map", [CL_FREE_KEY]: "map", [DC_DONE_KEY]: "map" };
   return m[key] || null;
 }
@@ -2183,6 +2183,8 @@ const MK_BOOKMARKLET = "javascript:!function()%7Bvar%20t%3D%22higoShiftCollect%2
 
 // ───────── シフト（システムの画面から読み取った内容を表示） ─────────
 const SHIFT_KEY = "higo_shift_v2";
+const IV_KEY = "higo_interview_v1"; // 面接候補 { list: [{ d: "2027-01-04", s: 540, e: 570, who: "安田" }], url: アイテマスのURL }
+const ivSeed = () => ({ list: [], url: "" });
 const SH_START = 9, SH_END = 24;
 const shMin = (t) => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
 const shFmt = (m) => `${Math.floor(m / 60)}:${pad(m % 60)}`;
@@ -2247,6 +2249,19 @@ function PersonShift({ name }) {
   const rest = rows.filter(x => x.d >= today);
   const hm = (h_) => { const t = Math.round(h_ * 60); return `${Math.floor(t / 60)}時間${t % 60 ? (t % 60) + "分" : ""}`; };
   const tags = (rows[0] && rows[0].p.tags) || [];
+  const [ivData] = useStored(IV_KEY, ivSeed);
+  const ivAll = ((ivData && ivData.list) || []).filter(x => x && x.who && shNorm(name).includes(shNorm(x.who)) && String(x.d).startsWith(cm));
+  const ivDays = [...new Set(ivAll.map(x => x.d))].sort().map(d => ({ d, t: ivAll.filter(x => x.d === d).sort((a, b) => a.s - b.s) }));
+  const ivCard = ivDays.length > 0 && h("div", { style: { ...cardStyle, padding: "10px 12px", marginBottom: 12 } },
+    h("div", { style: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 6 } },
+      h("span", { style: { fontSize: 14.5, fontWeight: 900 } }, "面接の担当候補"),
+      h("span", { style: { fontSize: 12, fontWeight: 800, color: C.sub } }, `${ivAll.length}枠・各30分`)),
+    ivDays.map(x => { const past = x.d < today; return h("div", { key: x.d, style: { display: "flex", gap: 10, padding: "5px 0", borderTop: `1px solid ${C.lineSoft}`, opacity: past ? .5 : 1 } },
+      h("div", { style: { width: 76, flexShrink: 0, fontSize: 13.5, fontWeight: 900, color: clDowColor(x.d), whiteSpace: "nowrap" } }, fmtYMD(x.d)),
+      h("div", { style: { flex: 1, display: "flex", flexWrap: "wrap", gap: "2px 10px", fontSize: 13.5, fontWeight: 800, fontVariantNumeric: "tabular-nums" } },
+        x.t.map((t, k) => h("span", { key: k, style: { whiteSpace: "nowrap" } }, `${shFmt(t.s)}–${shFmt(t.e)}`)))); }),
+    h("div", { style: { fontSize: 11.5, fontWeight: 700, color: C.sub, marginTop: 6 } }, "応募が入った枠だけ面接になります"),
+    ivData.url && h("a", { href: ivData.url, target: "_blank", rel: "noopener", style: { display: "inline-block", marginTop: 4, fontSize: 12.5, fontWeight: 800, color: C.cyanDeep } }, "アイテマスを開く"));
   return h("div", null,
     h("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 10 } },
       h("span", { style: { fontSize: 20, fontWeight: 900 } }, name), tags.map(shTag)),
@@ -2256,6 +2271,7 @@ function PersonShift({ name }) {
         h("div", { key: l, style: { ...cardStyle, padding: "9px 10px", textAlign: "center" } },
           h("div", { style: { fontSize: 12, fontWeight: 800, color: C.sub } }, l),
           h("div", { style: { fontSize: 15.5, fontWeight: 900, marginTop: 2, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" } }, v)))),
+    ivCard,
     rows.length === 0 ? h(Empty, { text: "この月のシフトはまだ入っていません" }) :
     h("div", { style: { ...cardStyle, overflow: "hidden" } },
       rows.map((x, i) => { const sp = shSpan(x.p); const past = x.d < today; const isT = x.d === today; const br = shBreaks(x.p);
@@ -3381,7 +3397,7 @@ function Placeholder({ page, go }) {
 // ───────── 発注表（ペルゴ：ファクトリー課・物流課） ─────────
 // 流れ：朝一に在庫を入れる → 届く日の朝の在庫見込みを計算 → 発注数 → ASPITに入力 → 「発注した」で記録（紙の発注表は使わない）
 const OR_MASTER_KEY = "higo_order_master_v1";
-const APP_VER = "12/22 21:10版";
+const APP_VER = "12/23 19:30版";
 const OR_LOG_KEY = "higo_order_log_v1";
 // 並び順はASPITと同じ（商品コード順）。在庫は数えやすい単位（cu）で入れ、per 個で1ロット（エキス1箱＝10袋、タレ1本＝5袋、麺1箱＝80玉。前の「ぺルゴ発注」シートと同じ）。rate＝売上10万円（税抜）あたりの使用量（2026/10/1〜11/12 の納品書と売上から）。point/pq＝「在庫が point 以下なら pq 頼む」品目
 const OR_HIST = {"2026-11-18": {"qty": {"grill": 8, "ekisu": 6, "tare": 1, "seabura": 5, "men": 9, "gyoza": 7, "kome": 6, "akanegi": 1, "takana": 4}, "by": "納品書", "t": 0}, "2026-10-26": {"qty": {"gyoza": 5, "kome": 5, "takana": 2, "grill": 4, "ekisu": 6, "seabura": 5, "men": 8}, "by": "納品書", "t": 0}, "2026-10-28": {"qty": {"gyoza": 8, "kome": 5, "akanegi": 1, "takana": 4, "grill": 9, "ekisu": 5, "tare": 2, "seabura": 2, "men": 9}, "by": "納品書", "t": 0}, "2026-10-30": {"qty": {"grill": 6, "ekisu": 4, "seabura": 4, "men": 6, "gyoza": 5, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-10-31": {"qty": {"grill": 5, "ekisu": 2, "tare": 1, "seabura": 2, "men": 3, "gyoza": 4, "akanegi": 1, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-01": {"qty": {"grill": 3, "ekisu": 4, "tare": 1, "men": 5, "gyoza": 2, "kome": 6, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-02": {"qty": {"grill": 6, "ekisu": 5, "tare": 1, "seabura": 6, "men": 7, "gyoza": 6, "kome": 5, "takana": 3}, "by": "納品書", "t": 0}, "2026-11-03": {"qty": {"grill": 1, "ekisu": 2, "men": 2}, "by": "納品書", "t": 0}, "2026-11-04": {"qty": {"gyoza": 5, "kome": 4, "takana": 4, "grill": 6, "ekisu": 5, "tare": 2, "seabura": 3, "men": 10}, "by": "納品書", "t": 0}, "2026-11-06": {"qty": {"grill": 4, "ekisu": 3, "tare": 1, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-07": {"qty": {"gyoza": 4, "takana": 2, "grill": 5, "ekisu": 3, "tare": 1, "seabura": 2, "men": 4}, "by": "納品書", "t": 0}, "2026-11-08": {"qty": {"grill": 5, "ekisu": 4, "seabura": 3, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-09": {"qty": {"grill": 5, "ekisu": 6, "tare": 1, "seabura": 5, "men": 7, "gyoza": 4, "kome": 5, "akanegi": 1, "takana": 5}, "by": "納品書", "t": 0}, "2026-11-11": {"qty": {"gyoza": 4, "kome": 3, "takana": 4, "grill": 5, "ekisu": 5, "tare": 1, "seabura": 4, "men": 10}, "by": "納品書", "t": 0}, "2026-11-13": {"qty": {"grill": 5, "ekisu": 4, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-14": {"qty": {"grill": 5, "ekisu": 3, "tare": 1, "seabura": 3, "men": 5, "gyoza": 4, "kome": 6, "goma": 1, "akanegi": 1, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-15": {"qty": {"grill": 3, "ekisu": 4, "tare": 1, "men": 5, "gyoza": 1, "kome": 2, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-16": {"qty": {"grill": 5, "ekisu": 6, "tare": 2, "seabura": 6, "men": 9, "gyoza": 6, "kome": 7, "takana": 3}, "by": "納品書", "t": 0}};
@@ -4391,6 +4407,15 @@ function App() {
   const [, setTick] = useState(0);
   useEffect(() => { const f = () => setTick(t => t + 1); storeBus.add(f); return () => storeBus.delete(f); }, []);
   const valid = ["home", "staff", "vorder", "survey", ...PAGES.map(p => p.k)];
+  useEffect(() => { const m = /^#iv=([A-Za-z0-9_-]+)/.exec(location.hash || ""); if (!m) return; try { history.replaceState(null, "", location.pathname + location.search + "#shift"); } catch (e) {}
+    let j = null; try { j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch (e) { return; }
+    const add = (Array.isArray(j.list) ? j.list : []).filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && Number.isFinite(x.s) && Number.isFinite(x.e) && x.who).map(x => ({ d: x.d, s: x.s, e: x.e, who: String(x.who).slice(0, 20) }));
+    if (!add.length) return; const ds = add.map(x => x.d).sort(); const lo = ds[0], hi = ds[ds.length - 1];
+    const st = getStore(IV_KEY, ivSeed); let n = 0;
+    const go = () => { if (st.kind && st.raw === null && n++ < 20) { setTimeout(go, 300); return; }
+      const cur = (st.val && st.val.list) || []; const keep = cur.filter(x => x.d < lo || x.d > hi);
+      st.save({ list: keep.concat(add), url: String(j.url || (st.val && st.val.url) || "").slice(0, 200) }); };
+    go(); }, []);
   const [mkIn, setMkIn] = useState(() => { const m = /^#mk=([A-Za-z0-9_-]+)/.exec(location.hash || ""); if (!m) return null; const d = mkDecode(m[1]); try { history.replaceState(null, "", location.pathname + location.search + "#shift"); } catch (e) {} return d; });
   const init = (() => { if (mkIn) return "shift"; const s = (location.hash || "").slice(1); return valid.includes(s) ? s : "home"; })();
   const [mode, setMode] = useState(init);
