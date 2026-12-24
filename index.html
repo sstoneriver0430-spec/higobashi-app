@@ -517,7 +517,7 @@ const PHOTO_PH = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="ht
 function sharedKind(key) {
   const m = { [A_KEY]: "list", [B_KEY]: "list", [L_KEY]: "list", [BD_KEY]: "list",
     [P_KEY]: "single", [STAFF_KEY]: "single", [QSA_KEY]: "single", [SHIFT_KEY]: "single", [IV_KEY]: "single", [SHN_KEY]: "single", [CL_MASTER_KEY]: "single", [DC_ITEMS_KEY]: "single",
-    [OR_MASTER_KEY]: "single", [OR_LOG_KEY]: "single", [VO_LOG_KEY]: "single", [VO_HOL_KEY]: "single", [CL_SCHED_KEY]: "map", [CL_DONE_KEY]: "map", [CL_FREE_KEY]: "map", [DC_DONE_KEY]: "map" };
+    [OR_MASTER_KEY]: "single", [OR_LOG_KEY]: "single", [VO_LOG_KEY]: "single", [VO_HOL_KEY]: "single", [CL_SCHED_KEY]: "map", [CL_DONE_KEY]: "map", [CL_FREE_KEY]: "map", [DC_DONE_KEY]: "map", [OS_KEY]: "map" };
   return m[key] || null;
 }
 function prodSeed(key, seed) {
@@ -526,7 +526,7 @@ function prodSeed(key, seed) {
   if (k === "list") return [];
   if (key === STAFF_KEY) return { names: [] };
   if (key === SHIFT_KEY) return { days: {} };
-  if (key === CL_DONE_KEY || key === DC_DONE_KEY || key === CL_FREE_KEY) return {};
+  if (key === CL_DONE_KEY || key === DC_DONE_KEY || key === CL_FREE_KEY || key === OS_KEY) return {};
   return seed();
 }
 function hashStr(s) { let h1 = 5381, h2 = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = (h1 * 33) ^ c; h2 = (h2 * 33) ^ c; } return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36) + s.length.toString(36); }
@@ -1549,7 +1549,7 @@ function ClCheckBody({ ymd, slot, task, rec, prev, staff, master, onCheck, onUnd
     h("button", { type: "button", onClick: () => setChanging(true), style: { border: "none", background: "transparent", color: C.cyanDeep, fontSize: 13, fontWeight: 800, width: "100%", padding: 10, cursor: "pointer" } }, "この日の担当場所を変更する"));
 }
 
-function CleanApp() {
+function CleanApp({ go }) {
   const [sched, saveSched] = useStored(CL_SCHED_KEY, clSchedSeed);
   const [done, saveDone] = useStored(CL_DONE_KEY, clDoneSeed);
   const staff = readStored(STAFF_KEY, seedStaff).names;
@@ -1636,6 +1636,7 @@ function CleanApp() {
         h("button", { type: "button", className: "fk-tap", onClick: () => setEditing(true), style: { background: "rgba(255,255,255,.14)", color: "#fff", border: "1px solid rgba(255,255,255,.22)", borderRadius: 999, padding: "7px 14px", fontSize: 12.5, fontWeight: 800, cursor: "pointer" } }, "編集"))),
     h("div", { style: { maxWidth: 640, margin: "0 auto", padding: "14px 14px calc(104px + env(safe-area-inset-bottom))" } },
       tab === "day" ? h(React.Fragment, null,
+        osOnClean() && h(OsBanner, { go, style: { marginBottom: 14 } }),
         // 日付
         h(MonthNav, { ym: cm, setYm: setCm, ahead: 2 }),
         h("div", { ref: rowRef, style: { display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8, marginBottom: 10 } },
@@ -1927,6 +1928,7 @@ function FreeDetail({ x, onDelete }) {
       : h("button", { type: "button", onClick: () => setDel(true), style: { border: "none", background: "transparent", color: C.drop, fontSize: 13, fontWeight: 800, width: "100%", padding: 10, cursor: "pointer" } }, "この記録を削除"));
 }
 function Ranking({ done, free }) {
+  const oso = readStored(OS_KEY, osSeed);
   const [period, setPeriod] = useState("month");
   const [ym, setYm] = useState(ymOf(new Date()));
   const inP = (d) => period === "all" || d.startsWith(ym);
@@ -1934,6 +1936,7 @@ function Ranking({ done, free }) {
   const add = (n, k, pts) => { if (!n) return; score[n] = score[n] || { n, pts: 0, rot: 0, free: 0 }; score[n].pts += pts; score[n][k]++; };
   Object.entries(done).forEach(([d, slots]) => { if (inP(d)) Object.values(slots).forEach(r => add(r.by, "rot", 1)); });
   Object.entries(free).forEach(([d, arr]) => { if (inP(d)) arr.forEach(r => add(r.by, "free", 2)); });
+  Object.values(oso).forEach(r => { if (r && r.t && inP(ymdOf(new Date(r.t)))) add(r.by, "free", 2); });
   const rows = Object.values(score).sort((a, b) => b.pts - a.pts || b.free - a.free);
   let rank = 0, prev = null;
   const medal = ["#D4A03C", "#9AA3AE", "#B97A4A"];
@@ -1941,7 +1944,7 @@ function Ranking({ done, free }) {
     h("div", { style: { display: "flex", gap: 6, marginBottom: 12 } },
       [["month", "月ごと"], ["all", "これまでの合計"]].map(([k, l]) => h("button", { key: k, type: "button", onClick: () => setPeriod(k), style: { flex: 1, border: "none", borderRadius: 999, padding: "9px 0", fontSize: 13, fontWeight: 800, cursor: "pointer", background: period === k ? C.ink : C.card, color: period === k ? "#fff" : C.sub, boxShadow: period === k ? "none" : `inset 0 0 0 1px ${C.line}` } }, l))),
     period === "month" && h(MonthNav, { ym, setYm }),
-    h("div", { style: { fontSize: 12, color: C.sub, fontWeight: 700, margin: "0 2px 10px" } }, "掃除表1か所＝1点、掃除表以外の掃除＝2点（日次チェックは数えません）"),
+    h("div", { style: { fontSize: 12, color: C.sub, fontWeight: 700, margin: "0 2px 10px" } }, "掃除表1か所＝1点、掃除表以外の掃除・大掃除＝2点（日次チェックは数えません）"),
     rows.length === 0 ? h(Empty, { text: "まだ記録がありません" }) :
     h("div", { style: { ...cardStyle, overflow: "hidden" } },
       rows.map((r, i) => { if (r.pts !== prev) { rank = i + 1; prev = r.pts; } const top = rank <= 3;
@@ -1951,6 +1954,164 @@ function Ranking({ done, free }) {
             h("div", { style: { fontSize: 15.5, fontWeight: 900 } }, r.n),
             h("div", { style: { fontSize: 12, color: C.sub, fontWeight: 700, marginTop: 1 } }, `掃除表 ${r.rot}回・掃除表以外 ${r.free}回`)),
           h("div", { style: { fontSize: 22, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: rank === 1 ? C.cyanDeep : C.ink } }, r.pts, h("span", { style: { fontSize: 12, color: C.sub, marginLeft: 2 } }, "点"))); })));
+}
+
+// ───────── 年末年始の大掃除（2026-12）。手があいたときに進める、1回きりの掃除表 ─────────
+const OS_KEY = "higo_osoji_2026_v1";
+const OS = { from: "2026-12-24", homeUntil: "2027-01-07", cleanUntil: "2027-01-31" };
+const OS_AREAS = [
+  { k: "out", l: "外", orn: "snow", tint: "#2B5C8A", soft: "#E6EEF6", bulb: "#8CC6F2", items: [
+    ["o1", "ストッカー左 内部"], ["o2", "ストッカー左 パッキン"], ["o3", "ストッカー右 内部"], ["o4", "ストッカー右 パッキン"], ["o5", "ストッカー隙間（奥の三角コーナー）"],
+    ["o6", "室外機 1"], ["o7", "室外機 2"], ["o8", "室外機 3"], ["o9", "室外機の下"], ["o10", "室外機横 黒の柵"]] },
+  { k: "rest", l: "休憩室", orn: "bell", tint: "#8A6010", soft: "#F8EFDC", bulb: "#FFD166", items: [
+    ["r1", "トイレ床磨き"], ["r2", "廊下床磨き"], ["r3", "休憩室床磨き"], ["r4", "ベランダ"], ["r5", "お風呂場"]] },
+  { k: "kit", l: "厨房", orn: "mochi", tint: "#B3312C", soft: "#F9E7E5", bulb: "#FF7B6B", items: [
+    ["k1", "焼き場シンク下"], ["k2", "洗浄機下"], ["k3", "炊飯器下"], ["k4", "ゴミ箱〜製氷機下"], ["k5", "麺場シンク下"]] },
+  { k: "hall", l: "ホール", orn: "pine", tint: "#2C6B47", soft: "#E4F0E9", bulb: "#7FD69B", items: [
+    ["h1", "Aさん椅子下・丸善タレ置き場"], ["h2", "Bさん椅子下・お米卵置き場"], ["h3", "ショーケースの下"], ["h4", "床の黒ずみ磨く"], ["h5", "入口のサッシ磨く"]] }
+];
+const OS_ITEMS = OS_AREAS.flatMap(a => a.items.map(([id, text]) => ({ id, text, a })));
+const OS_RED = "#C8322B", OS_NIGHT = "#12213F";
+const osCount = (done) => OS_ITEMS.filter(i => done && done[i.id]).length;
+function osSeed() {
+  if (db) return {};
+  // 見本（サーバーにつながっていないときだけ）
+  const names = seedStaff().names.slice(1), o = {};
+  ["o1", "o2", "o6", "r1", "k3", "h4", "h5"].forEach((id, i) => { const it = OS_ITEMS.find(x => x.id === id);
+    o[id] = { by: names[i % names.length], t: Date.now() - (i + 1) * 5400e3, ...(i % 3 === 0 ? { photos: [clDemoPhoto(it.text, 200 + i * 40)] } : {}) }; });
+  return o;
+}
+function osLead(left) {
+  const d = Math.round((new Date(2026, 11, 31) - new Date(new Date().setHours(0, 0, 0, 0))) / 864e5);
+  if (!left) return d >= 0 ? "ぜんぶ終わりました。よいお年を" : "ぜんぶ終わりました。今年もよろしく";
+  return d > 0 ? `大みそかまであと${d}日` : d === 0 ? "今日は大みそか" : "新しい年もきれいなお店で";
+}
+// 飾り：雪の結晶・ベル・鏡餅・門松
+function OsOrn({ k, size = 26 }) {
+  const p = (d, f, x) => h("path", { d, fill: f, ...(x || {}) });
+  const arms = [0, 60, 120, 180, 240, 300];
+  return h("svg", { width: size, height: size, viewBox: "0 0 32 32", "aria-hidden": true, style: { flexShrink: 0, display: "block" } },
+    k === "snow" ? h("g", { stroke: "#2B5C8A", strokeWidth: 2, strokeLinecap: "round", fill: "none" }, arms.map(a => h("path", { key: a, d: "M16 16V4M16 8.5l-3-2.6M16 8.5l3-2.6", transform: `rotate(${a} 16 16)` })))
+    : k === "bell" ? h("g", null, p("M16 5c5 0 7.5 4 7.5 9 0 4 1 6 3 8H5.500c2-2 3-4 3-8 0-5 2.500-9 7.500-9z", "#E0A526"), h("circle", { cx: 16, cy: 24.500, r: 2.600, fill: "#9A6A0C" }), p("M16 7.500c-3 0-4.700-3.500-7.500-2.500-1.500 2.500 3 4.500 7.500 2.500 4.500 2 9 0 7.500-2.500-2.800-1-4.500 2.500-7.500 2.500z", OS_RED))
+    : k === "mochi" ? h("g", null, p("M5 24h22v4H5z", "#C98B4B"), h("ellipse", { cx: 16, cy: 21, rx: 10.500, ry: 5, fill: "#fff", stroke: "#D9CFC2", strokeWidth: 1.200 }), h("ellipse", { cx: 16, cy: 14.500, rx: 7.500, ry: 4.200, fill: "#fff", stroke: "#D9CFC2", strokeWidth: 1.200 }), h("circle", { cx: 16, cy: 8.500, r: 3.800, fill: "#F28A1E" }), p("M16 5c1.500-2.500 4-2.500 5-1.800-1 2-3 2.600-5 1.800z", "#2C6B47"))
+    : h("g", null, h("rect", { x: 9, y: 9, width: 4.500, height: 14, rx: 1, fill: "#6FAF62" }), h("rect", { x: 14, y: 4, width: 4.500, height: 19, rx: 1, fill: "#84C274" }), h("rect", { x: 19, y: 11, width: 4.500, height: 12, rx: 1, fill: "#6FAF62" }), p("M6 21c2-4 4-4 5 0 1-4 3-4 5 0 1-4 3-4 5 0 1-4 3-4 5 0v2H6z", "#2C6B47"), h("rect", { x: 7, y: 22, width: 18, height: 7, rx: 1.500, fill: "#B98549" }), h("rect", { x: 7, y: 24.500, width: 18, height: 1.800, fill: OS_RED })));
+}
+// 判子「済」
+function OsSeal({ on, size = 34 }) {
+  return on
+    ? h("span", { style: { width: size, height: size, flexShrink: 0, borderRadius: 99, border: `2.5px solid ${OS_RED}`, color: OS_RED, display: "grid", placeItems: "center", fontSize: size * .5, fontWeight: 900, lineHeight: 1, transform: "rotate(-12deg)", background: "#FFF6F5" } }, "済")
+    : h("span", { style: { width: size, height: size, flexShrink: 0, borderRadius: 99, border: `2px dashed ${C.line}` } });
+}
+// 上の絵：電飾は25個。1か所終わるたびに1つ点く。全部点くと夜が明ける
+function OsScene({ done }) {
+  const all = osCount(done) === OS_ITEMS.length;
+  const W = 390, sw = [[0, 8], [8, 9], [17, 8]], bulbs = [], wires = [];
+  sw.forEach(([st, n], s) => { const x0 = s * 130, sag = 24, y0 = 8;
+    wires.push(`M${x0} ${y0}Q${x0 + 65} ${y0 + sag * 2} ${x0 + 130} ${y0}`);
+    for (let i = 0; i < n; i++) { const t = (i + .5) / n; bulbs.push({ x: x0 + 130 * t, y: y0 + sag * 4 * t * (1 - t), it: OS_ITEMS[st + i] }); } });
+  const flakes = [[24, 150, 1.8], [70, 166, 1.6], [128, 138, 1.5], [168, 118, 2], [236, 66, 1.7], [252, 104, 1.5], [300, 78, 2.1], [345, 112, 1.6], [372, 70, 1.4], [196, 160, 1.4], [20, 172, 1.5], [140, 176, 1.8]];
+  const kado = (x, y) => h("g", { transform: `translate(${x} ${y})` },
+    h("path", { d: "M0 -18l4 -4v24h-4zM5 -26l4 -4v32h-4zM10 -14l4 -4v20h-4z", fill: "#8CCB7B" }), h("path", { d: "M-3 2c2-6 5-5 6-1 1-5 4-5 5 0 1-4 4-5 6 1l-1 4H-2z", fill: "#2C6B47" }), h("rect", { x: -1, y: 3, width: 16, height: 9, rx: 1, fill: "#B98549" }), h("rect", { x: -1, y: 6.500, width: 16, height: 2, fill: OS_RED }));
+  const lantern = (x) => h("g", null, h("path", { d: `M${x} 176v5`, stroke: "#5A2A1E", strokeWidth: 1.500 }), h("ellipse", { cx: x, cy: 189, rx: 7.500, ry: 9, fill: "#E8463C" }), h("path", { d: `M${x - 7} 186h14M${x - 7} 192h14`, stroke: "#B82D25", strokeWidth: 1 }), h("rect", { x: x - 4, y: 179, width: 8, height: 2.500, fill: "#2A1A16" }), h("rect", { x: x - 4, y: 197, width: 8, height: 2.500, fill: "#2A1A16" }));
+  return h(React.Fragment, null, h("svg", { viewBox: `0 0 ${W} 236`, preserveAspectRatio: "xMidYMax slice", "aria-hidden": true, style: { position: "absolute", inset: 0, width: "100%", height: "100%", display: "block" } },
+    h("defs", null,
+      h("linearGradient", { id: "osSky", x1: 0, y1: 0, x2: 0, y2: 1 }, (all ? [["0", "#2A3C78"], [".5", "#C0607A"], ["1", "#FFC36B"]] : [["0", OS_NIGHT], ["1", "#34548A"]]).map(([o, c]) => h("stop", { key: o, offset: o, stopColor: c }))),
+      h("radialGradient", { id: "osGlow" }, h("stop", { offset: "0", stopColor: "#FFD98A", stopOpacity: .75 }), h("stop", { offset: "1", stopColor: "#FFD98A", stopOpacity: 0 }))),
+    h("rect", { width: W, height: 236, fill: "url(#osSky)" }),
+    all && h("g", null, h("circle", { cx: 92, cy: 196, r: 70, fill: "url(#osGlow)" }), h("circle", { cx: 92, cy: 196, r: 30, fill: "#F4533F" })),
+    flakes.map(([x, y, r], i) => h("circle", { key: i, className: "os-flake", cx: x, cy: y, r, fill: "#fff", opacity: .85, style: { animationDelay: `${-i * .9}s` } })),
+    // 雪の丘
+    h("path", { d: "M0 206Q90 186 190 204T390 198V236H0z", fill: all ? "#FBE3D2" : "#B9CDE6" }),
+    // ツリー
+    h("g", { transform: "translate(170 0)" }, h("rect", { x: 21, y: 204, width: 8, height: 12, fill: "#7A4B2A" }),
+      h("path", { d: "M25 146l16 24H9z", fill: "#3F8F5F" }), h("path", { d: "M25 160l21 26H4z", fill: "#358054" }), h("path", { d: "M25 176l26 30H-1z", fill: "#2C6B47" }),
+      h("path", { d: "M25 137l2.600 5.600 6 .7-4.500 4.100 1.200 6-5.300-3-5.300 3 1.200-6-4.500-4.100 6-.7z", fill: "#FFD166" }),
+      [[20, 168, "#FF7B6B"], [30, 180, "#FFD166"], [14, 184, "#8CC6F2"], [36, 198, "#FF7B6B"], [22, 197, "#FFD166"], [9, 201, "#fff"]].map(([x, y, c], i) => h("circle", { key: i, cx: x, cy: y, r: 2.600, fill: c }))),
+    // お店
+    h("g", { transform: "translate(-15 0)" },
+    h("circle", { cx: 312, cy: 196, r: 62, fill: "url(#osGlow)" }),
+    h("rect", { x: 262, y: 172, width: 100, height: 46, fill: "#5A3626" }), h("rect", { x: 270, y: 182, width: 26, height: 22, rx: 1, fill: "#FFDFA0" }), h("path", { d: "M283 182v22M270 193h26", stroke: "#5A3626", strokeWidth: 2 }),
+    h("rect", { x: 306, y: 182, width: 34, height: 36, fill: "#FFE9BD" }), h("path", { d: "M304 180h38v14h-8.500v-2h-1v2h-8.500v-2h-1v2h-8.500v-2h-1v2H304z", fill: OS_RED }),
+    h("path", { d: "M250 176l16-26h92l16 26z", fill: "#3A2A2E" }), h("path", { d: "M252 172q4 7 10 3 6 6 13 1 7 6 14 0 7 6 14 0 7 6 14 0 7 6 14 0 7 5 13 0 6 5 12 0 8 3 14-4l-14-24q-3-6-10-6h-74q-7 0-10 6z", fill: "#fff" }),
+    lantern(256), lantern(368), kado(290, 208), kado(342, 208)),
+    h("path", { d: "M0 220Q110 204 214 217T390 214V236H0z", fill: "#fff" })),
+    // 電飾（iPadの横幅でも切れないように、絵とは別に上にそろえる）
+    h("svg", { viewBox: `0 0 ${W} 46`, "aria-hidden": true, style: { position: "absolute", left: 0, right: 0, top: 0, width: "100%", height: "auto", display: "block" } },
+    wires.map((d, i) => h("path", { key: i, d, fill: "none", stroke: "#0A1428", strokeWidth: 1.600 })),
+    bulbs.map(({ x, y, it }) => { const on = !!done[it.id];
+      return h("g", { key: it.id }, on && h("circle", { cx: x, cy: y + 8, r: 10, fill: it.a.bulb, opacity: .32 }), h("rect", { x: x - 2, y, width: 4, height: 4, fill: "#0A1428" }),
+        h("ellipse", { cx: x, cy: y + 8.500, rx: 3.800, ry: 5, fill: on ? it.a.bulb : "#2B3C60", stroke: on ? "#fff" : "#53678F", strokeWidth: on ? .8 : 1 })); })));
+}
+const osStripe = { height: 7, background: `repeating-linear-gradient(90deg, ${OS_RED} 0 14px, #fff 14px 28px)` };
+// ホーム・掃除ページに出す入り口
+function OsBanner({ go, style }) {
+  const [done] = useStored(OS_KEY, osSeed);
+  const n = osCount(done), all = n === OS_ITEMS.length;
+  return h("button", { type: "button", className: "fk-tap", onClick: () => go("osoji"), style: { width: "100%", padding: 0, border: "none", borderRadius: 18, overflow: "hidden", background: OS_NIGHT, color: "#fff", cursor: "pointer", textAlign: "left", display: "block", ...style } },
+    h("span", { style: { display: "flex", alignItems: "center", gap: 12, padding: "13px 14px 11px" } },
+      h("span", { style: { width: 42, height: 42, borderRadius: 12, background: "#fff", display: "grid", placeItems: "center", flexShrink: 0 } }, h(OsOrn, { k: "mochi", size: 32 })),
+      h("span", { style: { flex: 1, minWidth: 0 } },
+        h("span", { style: { display: "block", fontSize: 16, fontWeight: 900 } }, "年末年始の大掃除"),
+        h("span", { style: { display: "block", fontSize: 12.5, fontWeight: 700, color: "#C9D6EC", marginTop: 1 } }, all ? "ぜんぶ終わりました" : "手があいたら、ここから1か所")),
+      h("span", { style: { fontSize: 20, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: "#FFD166" } }, n, h("span", { style: { fontSize: 13, color: "#C9D6EC" } }, ` / ${OS_ITEMS.length}`)),
+      h(Icon, { name: "chev", size: 16, sw: 2.2, color: "#C9D6EC" })),
+    h("span", { style: { ...osStripe, height: 5, display: "block" } }));
+}
+const osOnHome = () => { const t = todayYMD(); return t >= OS.from && t <= OS.homeUntil && osCount(readStored(OS_KEY, osSeed)) < OS_ITEMS.length; };
+const osOnClean = () => { const t = todayYMD(); return t >= OS.from && t <= OS.cleanUntil; };
+function OsCheckBody({ it, rec, staff, onCheck, onUndo }) {
+  const [photos, setPhotos] = useState([]);
+  return h("div", null,
+    h("div", { style: { display: "flex", alignItems: "center", gap: 10, marginBottom: 14 } }, h(OsOrn, { k: it.a.orn, size: 34 }),
+      h("div", { style: { minWidth: 0 } }, h("div", { style: { fontSize: 12.5, fontWeight: 800, color: it.a.tint } }, it.a.l), h("div", { style: { fontSize: 20, fontWeight: 900, lineHeight: 1.4 } }, it.text))),
+    rec ? h("div", null,
+        h("div", { style: { display: "flex", alignItems: "center", gap: 12, background: "#FFF6F5", borderRadius: 12, padding: "12px 14px", fontSize: 14, fontWeight: 800, marginBottom: 14 } }, h(OsSeal, { on: true, size: 36 }), `${rec.by}さんが完了（${fmtDT(rec.t)}）`),
+        h(PhotoGrid, { photos: clPhotos(rec) }),
+        h("button", { type: "button", className: "fk-tap", onClick: onUndo, style: { ...subBtn, width: "100%" } }, "未完了に戻す"))
+      : h("div", null,
+        h(Field, { label: "写真（任意・何枚でも）", hint: "写真を付けるときは、完了ボタンを押す前に追加してください" }, h(MultiPhotoIn, { id: "os-photo", value: photos, onChange: setPhotos })),
+        h(NamePick, { staff, onPick: (n) => onCheck(n, photos) })));
+}
+function OsojiApp({ go }) {
+  const [done, saveDone] = useStored(OS_KEY, osSeed);
+  const staff = readStored(STAFF_KEY, seedStaff).names;
+  const [open, setOpen] = useState(null);
+  const [msg, setMsg] = useState("");
+  useEffect(() => { if (!msg) return; const id = setTimeout(() => setMsg(""), 2200); return () => clearTimeout(id); }, [msg]);
+  const n = osCount(done), total = OS_ITEMS.length, it = OS_ITEMS.find(i => i.id === open);
+  return h("div", { className: "fk-page" },
+    h("style", null, "@keyframes osFall{0%{transform:translate(0,-26px);opacity:0;}20%{opacity:.9;}80%{opacity:.9;}100%{transform:translate(7px,44px);opacity:0;}}.os-flake{animation:osFall 9s linear infinite;}"),
+    h("div", { className: "fk-appbar", style: { position: "sticky", top: 0, zIndex: 30, background: OS_NIGHT, color: "#fff" } },
+      h("div", { style: { maxWidth: 640, margin: "0 auto", padding: "0 16px 10px", display: "flex", alignItems: "center" } },
+        h("button", { type: "button", onClick: () => go("clean"), style: { border: "none", background: "transparent", color: "#fff", fontSize: 14, fontWeight: 800, padding: "8px 12px 8px 0", cursor: "pointer", display: "flex", alignItems: "center", gap: 3 } },
+          h("span", { style: { display: "inline-block", transform: "scaleX(-1)" } }, h(Icon, { name: "chev", size: 16, sw: 2.2 })), "掃除"))),
+    h("div", { style: { position: "relative", overflow: "hidden", background: OS_NIGHT, color: "#fff", height: "clamp(256px, 48vw, 420px)" } },
+      h(OsScene, { done }),
+      h("div", { style: { position: "relative", maxWidth: 640, margin: "0 auto", padding: "calc(10vw + 23px) 18px 0", textShadow: "0 1px 6px rgba(10,20,40,.55)" } },
+        h("div", { style: { fontSize: 25, fontWeight: 900, lineHeight: 1.25 } }, "年末年始の大掃除"),
+        h("div", { style: { fontSize: 13.5, fontWeight: 800, marginTop: 4 } }, osLead(total - n)),
+        h("div", { style: { fontSize: 34, fontWeight: 800, lineHeight: 1.1, marginTop: 10, fontVariantNumeric: "tabular-nums", color: "#FFD166" } }, n, h("span", { style: { fontSize: 16, color: "#fff", marginLeft: 5 } }, `/ ${total}か所`)))),
+    h("div", { style: osStripe }),
+    h("div", { style: { maxWidth: 640, margin: "0 auto", padding: "14px 14px calc(104px + env(safe-area-inset-bottom))" } },
+      h("div", { style: { fontSize: 13, fontWeight: 700, color: C.sub, lineHeight: 1.7, margin: "0 4px 12px" } }, "手があいたときに、できる場所から。終わった場所をタップすると、上の電飾が1つ点きます。"),
+      OS_AREAS.map(a => { const c = a.items.filter(([id]) => done[id]).length, fin = c === a.items.length;
+        return h("div", { key: a.k, style: { ...cardStyle, overflow: "hidden", marginBottom: 14 } },
+          h("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "11px 14px", background: a.soft } },
+            h(OsOrn, { k: a.orn }), h("span", { style: { fontSize: 16, fontWeight: 900, color: a.tint } }, a.l),
+            h("span", { style: { marginLeft: "auto", fontSize: 13, fontWeight: 800, color: a.tint, fontVariantNumeric: "tabular-nums" } }, fin ? "完了" : `${c}/${a.items.length}`)),
+          a.items.map(([id, text]) => { const rec = done[id], ph = clPhotos(rec);
+            return h("button", { key: id, type: "button", className: "fk-tap", onClick: () => setOpen(id), style: { width: "100%", minHeight: 58, display: "flex", alignItems: "center", gap: 12, padding: "11px 14px", background: "transparent", border: "none", borderTop: `1px solid ${C.lineSoft}`, textAlign: "left", cursor: "pointer", color: C.ink } },
+              h(OsSeal, { on: !!rec }),
+              h("span", { style: { flex: 1, minWidth: 0 } }, h("span", { style: { display: "block", fontSize: 15.5, fontWeight: 800, lineHeight: 1.45, color: rec ? C.sub : C.ink } }, text),
+                rec && h("span", { style: { display: "block", fontSize: 12, fontWeight: 700, color: C.sub, marginTop: 1 } }, `${rec.by}・${fmtDT(rec.t)}`)),
+              ph.length > 0 && h("img", { src: ph[0], alt: "掃除の写真", style: { flexShrink: 0, width: 44, height: 44, objectFit: "cover", borderRadius: 10, display: "block" } }),
+              h(Icon, { name: "chev", size: 16, sw: 2, color: C.subLight })); })); }),
+      h("div", { style: { fontSize: 12.5, fontWeight: 700, color: C.sub, lineHeight: 1.7, margin: "0 4px" } }, "大掃除は1か所2点で、掃除ランキングに入ります。")),
+    h(Sheet, { open: !!it, onClose: () => setOpen(null), title: it && done[it.id] ? "完了済み" : "大掃除を完了にする" },
+      it && h(OsCheckBody, { key: it.id, it, rec: done[it.id], staff,
+        onCheck: (nm, photos) => { saveDone({ ...done, [it.id]: { by: nm, t: Date.now(), ...(photos.length ? { photos } : {}) } }); setOpen(null); setMsg(n + 1 === total ? "大掃除、ぜんぶ完了！" : `${nm}さん ＋2点`); },
+        onUndo: () => { const d = { ...done }; delete d[it.id]; saveDone(d); setOpen(null); setMsg("未完了に戻しました"); } })),
+    h(Toast, { text: msg }));
 }
 
 // ───────── 日次チェック ─────────
@@ -3186,6 +3347,7 @@ function Home({ go }) {
       h(HomeUnread, { go, me, onPickMe: () => setMeOpen(true) }),
       h(HomeShift, { people: shDay, me, go, onName: setPerson }),
       h(HomeTodo, { go }),
+      osOnHome() && h(OsBanner, { go, style: { marginTop: 10 } }),
       // 下のタブにないもの（その他）
       h("div", { style: { fontSize: 12, fontWeight: 800, color: C.subLight, margin: "20px 4px 8px" } }, "その他"),
       h("div", { style: { ...cardStyle, overflow: "hidden" } },
@@ -3397,7 +3559,7 @@ function Placeholder({ page, go }) {
 // ───────── 発注表（ペルゴ：ファクトリー課・物流課） ─────────
 // 流れ：朝一に在庫を入れる → 届く日の朝の在庫見込みを計算 → 発注数 → ASPITに入力 → 「発注した」で記録（紙の発注表は使わない）
 const OR_MASTER_KEY = "higo_order_master_v1";
-const APP_VER = "12/23 19:40版";
+const APP_VER = "12/24 19:00版";
 const OR_LOG_KEY = "higo_order_log_v1";
 // 並び順はASPITと同じ（商品コード順）。在庫は数えやすい単位（cu）で入れ、per 個で1ロット（エキス1箱＝10袋、タレ1本＝5袋、麺1箱＝80玉。前の「ぺルゴ発注」シートと同じ）。rate＝売上10万円（税抜）あたりの使用量（2026/10/1〜11/12 の納品書と売上から）。point/pq＝「在庫が point 以下なら pq 頼む」品目
 const OR_HIST = {"2026-11-18": {"qty": {"grill": 8, "ekisu": 6, "tare": 1, "seabura": 5, "men": 9, "gyoza": 7, "kome": 6, "akanegi": 1, "takana": 4}, "by": "納品書", "t": 0}, "2026-10-26": {"qty": {"gyoza": 5, "kome": 5, "takana": 2, "grill": 4, "ekisu": 6, "seabura": 5, "men": 8}, "by": "納品書", "t": 0}, "2026-10-28": {"qty": {"gyoza": 8, "kome": 5, "akanegi": 1, "takana": 4, "grill": 9, "ekisu": 5, "tare": 2, "seabura": 2, "men": 9}, "by": "納品書", "t": 0}, "2026-10-30": {"qty": {"grill": 6, "ekisu": 4, "seabura": 4, "men": 6, "gyoza": 5, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-10-31": {"qty": {"grill": 5, "ekisu": 2, "tare": 1, "seabura": 2, "men": 3, "gyoza": 4, "akanegi": 1, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-01": {"qty": {"grill": 3, "ekisu": 4, "tare": 1, "men": 5, "gyoza": 2, "kome": 6, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-02": {"qty": {"grill": 6, "ekisu": 5, "tare": 1, "seabura": 6, "men": 7, "gyoza": 6, "kome": 5, "takana": 3}, "by": "納品書", "t": 0}, "2026-11-03": {"qty": {"grill": 1, "ekisu": 2, "men": 2}, "by": "納品書", "t": 0}, "2026-11-04": {"qty": {"gyoza": 5, "kome": 4, "takana": 4, "grill": 6, "ekisu": 5, "tare": 2, "seabura": 3, "men": 10}, "by": "納品書", "t": 0}, "2026-11-06": {"qty": {"grill": 4, "ekisu": 3, "tare": 1, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-07": {"qty": {"gyoza": 4, "takana": 2, "grill": 5, "ekisu": 3, "tare": 1, "seabura": 2, "men": 4}, "by": "納品書", "t": 0}, "2026-11-08": {"qty": {"grill": 5, "ekisu": 4, "seabura": 3, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-09": {"qty": {"grill": 5, "ekisu": 6, "tare": 1, "seabura": 5, "men": 7, "gyoza": 4, "kome": 5, "akanegi": 1, "takana": 5}, "by": "納品書", "t": 0}, "2026-11-11": {"qty": {"gyoza": 4, "kome": 3, "takana": 4, "grill": 5, "ekisu": 5, "tare": 1, "seabura": 4, "men": 10}, "by": "納品書", "t": 0}, "2026-11-13": {"qty": {"grill": 5, "ekisu": 4, "men": 5, "gyoza": 4, "kome": 3, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-14": {"qty": {"grill": 5, "ekisu": 3, "tare": 1, "seabura": 3, "men": 5, "gyoza": 4, "kome": 6, "goma": 1, "akanegi": 1, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-15": {"qty": {"grill": 3, "ekisu": 4, "tare": 1, "men": 5, "gyoza": 1, "kome": 2, "takana": 2}, "by": "納品書", "t": 0}, "2026-11-16": {"qty": {"grill": 5, "ekisu": 6, "tare": 2, "seabura": 6, "men": 9, "gyoza": 6, "kome": 7, "takana": 3}, "by": "納品書", "t": 0}};
@@ -4406,7 +4568,7 @@ function UpdateBanner() {
 function App() {
   const [, setTick] = useState(0);
   useEffect(() => { const f = () => setTick(t => t + 1); storeBus.add(f); return () => storeBus.delete(f); }, []);
-  const valid = ["home", "staff", "vorder", "survey", ...PAGES.map(p => p.k)];
+  const valid = ["home", "staff", "vorder", "survey", "osoji", ...PAGES.map(p => p.k)];
   useEffect(() => { const m = /^#iv=([A-Za-z0-9_-]+)/.exec(location.hash || ""); if (!m) return; try { history.replaceState(null, "", location.pathname + location.search + "#shift"); } catch (e) {}
     let j = null; try { j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch (e) { return; }
     const add = (Array.isArray(j.list) ? j.list : []).filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && Number.isFinite(x.s) && Number.isFinite(x.e) && x.who).map(x => ({ d: x.d, s: x.s, e: x.e, who: String(x.who).slice(0, 20) }));
@@ -4421,7 +4583,7 @@ function App() {
   const [mode, setMode] = useState(init);
   const go = (k) => { setMode(k); appScrollTo(0, 0); };
   const page = PAGES.find(p => p.k === mode);
-  const navFor = mode === "vorder" ? "order" : NAV.includes(mode) ? mode : "home";
+  const navFor = mode === "vorder" ? "order" : mode === "osoji" ? "clean" : NAV.includes(mode) ? mode : "home";
   // 12/3 下のタブを押したとき、押したタブの向き（右のタブ→右から／左のタブ→左から）に中身がすべって入る（タブ切り替え）
   // 本当に下のタブの位置が変わったときだけ動かす（ホームの「その他」から開くページ・同じタブ内の移動は今までどおり）
   const navIdx = NAV.indexOf(navFor); const prevNavRef = useRef(navIdx); const slideRef = useRef({ mode: "", cls: "" });
@@ -4505,7 +4667,7 @@ function App() {
       button:focus-visible{outline:2px solid ${C.cyan};outline-offset:2px;}
       @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important;}}
     `),
-    h("div", { id: "fk-scroll" }, h("div", { key: mode, className: slideCls || undefined }, mode === "home" ? h(Home, { go }) : mode === "kinshu" ? h("div", { className: "fk-page" }, h(KinshuApp, null)) : mode === "report" ? h(ReportApp, { key: "r", go }) : mode === "lost" ? h(LostApp, { go }) : mode === "shift" ? h(ShiftApp, { incoming: mkIn, onIncomingDone: () => setMkIn(null) }) : mode === "clean" ? h(CleanApp, null) : mode === "board" ? h(BoardApp, { go }) : mode === "staff" ? h(StaffPage, { go }) : mode === "order" ? h(OrderApp, { go }) : mode === "vorder" ? h(VendorOrderApp, { go }) : mode === "recipe" ? h(RecipeApp, { go }) : mode === "survey" ? h(SurveyApp, { go }) : h(Placeholder, { page, go, key: mode }))),
+    h("div", { id: "fk-scroll" }, h("div", { key: mode, className: slideCls || undefined }, mode === "home" ? h(Home, { go }) : mode === "kinshu" ? h("div", { className: "fk-page" }, h(KinshuApp, null)) : mode === "report" ? h(ReportApp, { key: "r", go }) : mode === "lost" ? h(LostApp, { go }) : mode === "shift" ? h(ShiftApp, { incoming: mkIn, onIncomingDone: () => setMkIn(null) }) : mode === "osoji" ? h(OsojiApp, { go }) : mode === "clean" ? h(CleanApp, { go }) : mode === "board" ? h(BoardApp, { go }) : mode === "staff" ? h(StaffPage, { go }) : mode === "order" ? h(OrderApp, { go }) : mode === "vorder" ? h(VendorOrderApp, { go }) : mode === "recipe" ? h(RecipeApp, { go }) : mode === "survey" ? h(SurveyApp, { go }) : h(Placeholder, { page, go, key: mode }))),
     h("nav", { style: { flex: "none", display: kbd ? "none" : "block", zIndex: 45, background: "rgba(255,255,255,.94)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", borderTop: `1px solid ${C.line}`, paddingBottom: "env(safe-area-inset-bottom, 0px)" } },
       h("div", { style: { maxWidth: 640, margin: "0 auto", display: "flex", padding: "6px 6px 4px" } },
         NAV.map(k => { const on = k === navFor; const p = PAGES.find(x => x.k === k);
